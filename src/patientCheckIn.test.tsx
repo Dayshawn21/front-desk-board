@@ -149,6 +149,23 @@ describe('patient check-in from a phone', () => {
     })
   })
 
+  it('keeps a tick the desk made after the page opened, on checking in', async () => {
+    const user = await openCheckIn()
+    await screen.findByRole('button', { name: "I'm here" })
+    // The desk ticks Forms complete on its own screen meanwhile.
+    await updateAppointment('maple', 'a-11', {
+      checklist: { formsComplete: true },
+    })
+
+    await user.click(screen.getByRole('button', { name: "I'm here" }))
+
+    await screen.findByRole('heading', { name: "You're checked in" })
+    expect(await visit('a-11')).toMatchObject({
+      status: 'arrived',
+      checklist: { formsComplete: true },
+    })
+  })
+
   it('shows "checked in" for a patient who already arrived', async () => {
     await updateAppointment('maple', 'a-11', { status: 'arrived' })
     await openCheckIn()

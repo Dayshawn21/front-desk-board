@@ -1,7 +1,7 @@
-/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { configDefaults } from 'vitest/config'
 
 // In dev, serve the Vercel functions in api/ from the Vite server, so
 // `npm run dev` works without the Vercel CLI. Same handler files in both
@@ -64,6 +64,9 @@ export default defineConfig(({ mode }) => {
       // jsdom typing tests can pass 5 s when the machine is busy (all test
       // files run in parallel); 10 s keeps them from failing at random.
       testTimeout: 10_000,
+      // Claude Code worktrees live in .claude/worktrees, each a full copy
+      // of the repo: run only this checkout's tests.
+      exclude: [...configDefaults.exclude, '.claude/**'],
     },
   }
 })

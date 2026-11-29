@@ -108,6 +108,58 @@ describe('check-in drawer', () => {
     })
   })
 
+  it('tries again to save notes that failed, once saving works', async () => {
+    window.history.replaceState(null, '', '/?failSave')
+    const user = userEvent.setup()
+    const dialog = await openJonKim(user)
+    const box = within(dialog).getByLabelText(/front desk notes/i)
+
+    await user.type(box, ' Paid at desk.')
+    await user.tab()
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /could not save/i,
+    )
+
+    window.history.replaceState(null, '', '/')
+    await user.click(box)
+    await user.tab()
+
+    expect(await within(dialog).findByText('Saved')).toBeInTheDocument()
+    const day = await fetchSchedule('maple', '2026-11-17')
+    expect(day.appointments.find((a) => a.id === 'a-06')?.notes).toBe(
+      'Asked to confirm copay amount before visit. Paid at desk.',
+    )
+  })
+
+  it('stays open with your notes when saving them on close fails', async () => {
+    window.history.replaceState(null, '', '/?failSave')
+    const user = userEvent.setup()
+    const dialog = await openJonKim(user)
+    const box = within(dialog).getByLabelText(/front desk notes/i)
+
+    await user.type(box, ' Paid at desk.')
+    await user.keyboard('{Escape}')
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /could not save/i,
+    )
+    expect(dialog).toBeInTheDocument()
+    expect(box).toHaveValue(
+      'Asked to confirm copay amount before visit. Paid at desk.',
+    )
+
+    // Saving works again: closing now saves them, then closes.
+    window.history.replaceState(null, '', '/')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Close check-in' }),
+    )
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    const day = await fetchSchedule('maple', '2026-11-17')
+    expect(day.appointments.find((a) => a.id === 'a-06')?.notes).toBe(
+      'Asked to confirm copay amount before visit. Paid at desk.',
+    )
+  })
+
   it('shows an error when saving fails', async () => {
     window.history.replaceState(null, '', '/?failSave')
     const user = userEvent.setup()

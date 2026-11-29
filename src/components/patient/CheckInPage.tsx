@@ -158,10 +158,10 @@ function CheckInView({
     update.mutate(
       {
         id: appointment.id,
-        change: {
-          arrived: true,
-          checklist: ticks,
-        },
+        // Only the arrival: each tick saved when it was ticked, and the
+        // ticks shown here may be older than the desk's (it may have
+        // ticked Forms complete since this page opened).
+        change: { arrived: true },
       },
       {
         onSuccess: () => setCheckedIn(true),
