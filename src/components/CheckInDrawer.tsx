@@ -143,9 +143,15 @@ export function CheckInDrawer({
       () => setSaveState('idle'), // the error shows as saveError below
     )
   }
-  const saveNotes = (text: string, baseNotes: string, version: number) => {
+  // Resolves true once the notes are saved, false if they weren't (the
+  // error, or the conflict, shows in the drawer).
+  const saveNotes = (
+    text: string,
+    baseNotes: string,
+    version: number,
+  ): Promise<boolean> => {
     setSaveState('saving')
-    onSave({ notes: text, version }).then(
+    return onSave({ notes: text, version }).then(
       (saved) => {
         setSaveState('saved')
         // Back to showing the visit's notes, unless you typed on meanwhile.
@@ -154,38 +160,50 @@ export function CheckInDrawer({
             ? { ...d, baseNotes: text, baseVersion: saved.version }
             : null,
         )
+        return true
       },
       (error: unknown) => {
         setSaveState('idle')
-        if (!(error instanceof VisitChangedError)) return // shows as saveError
+        if (!(error instanceof VisitChangedError)) return false // saveError
         const current = error.current
         if (current.notes === baseNotes) {
           // They changed something else (a status, say), not the notes:
           // nothing of theirs to lose, so save yours on top of their change.
-          saveNotes(text, baseNotes, current.version)
-        } else {
-          setTheirNotes({ notes: current.notes, version: current.version })
+          return saveNotes(text, baseNotes, current.version)
         }
+        setTheirNotes({ notes: current.notes, version: current.version })
+        return false
       },
     )
   }
   // Leaving the box and then closing would otherwise save the same notes
-  // twice, so a draft is saved once per change.
-  const sentNotes = useRef<string | null>(null)
-  const saveNotesIfChanged = () => {
-    if (!draft || theirNotes) return // a conflict waits for your choice
-    if (draft.text === draft.baseNotes || draft.text === sentNotes.current) {
-      return
-    }
-    sentNotes.current = draft.text
-    saveNotes(draft.text, draft.baseNotes, draft.baseVersion)
+  // twice, so a draft is sent once per change, and closing waits for the
+  // save already on its way. A save that fails is forgotten, so leaving the
+  // box or closing tries again.
+  const sentNotes = useRef<{ text: string; done: Promise<boolean> } | null>(
+    null,
+  )
+  const sendNotes = (text: string, baseNotes: string, version: number) => {
+    const sent = { text, done: saveNotes(text, baseNotes, version) }
+    sentNotes.current = sent
+    void sent.done.then((ok) => {
+      if (!ok && sentNotes.current === sent) sentNotes.current = null
+    })
+    return sent.done
+  }
+  // Null when there's nothing to save; otherwise whether it saved.
+  const saveNotesIfChanged = (): Promise<boolean> | null => {
+    // A conflict waits for your choice: your notes aren't saved yet.
+    if (theirNotes) return Promise.resolve(false)
+    if (!draft || draft.text === draft.baseNotes) return null
+    if (draft.text === sentNotes.current?.text) return sentNotes.current.done
+    return sendNotes(draft.text, draft.baseNotes, draft.baseVersion)
   }
   const keepMine = () => {
     if (!draft || !theirNotes) return
     setTheirNotes(null)
     setDraft({ ...draft, baseNotes: theirNotes.notes })
-    sentNotes.current = draft.text
-    saveNotes(draft.text, theirNotes.notes, theirNotes.version)
+    void sendNotes(draft.text, theirNotes.notes, theirNotes.version)
   }
   const useTheirs = () => {
     setTheirNotes(null)
@@ -193,9 +211,25 @@ export function CheckInDrawer({
     sentNotes.current = null
     onDismissSaveError()
   }
+  // Closing with notes not yet saved saves them first, and the drawer stays
+  // open if that fails, so what you typed is still there to try again.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const close = () => {
-    saveNotesIfChanged()
-    onClose()
+    const saving = saveNotesIfChanged()
+    if (!saving) {
+      onClose()
+      return
+    }
+    void saving.then((ok) => {
+      // Not if another visit opened meanwhile: this drawer is gone.
+      if (ok && mounted.current) onClose()
+    })
   }
 
   const { role, can } = useSession()
@@ -577,7 +611,7 @@ export function CheckInDrawer({
                   baseVersion: d?.baseVersion ?? appointment.version,
                 }))
               }}
-              onBlur={saveNotesIfChanged}
+              onBlur={() => void saveNotesIfChanged()}
               className="rounded-lg border border-slate-300 p-2.5 text-sm read-only:bg-slate-50"
             />
             {theirNotes && (
