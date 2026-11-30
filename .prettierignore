@@ -15,3 +15,7 @@ blob-report/
 
 # Lighthouse reports
 lighthouse-report
+
+# .NET backend build output
+backend/**/bin
+backend/**/obj
