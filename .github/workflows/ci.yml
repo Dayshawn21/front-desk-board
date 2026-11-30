@@ -30,6 +30,22 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The C# API in backend/: build, then the rule and API tests.
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet build -warnaserror
+      - run: dotnet test --no-build
+
   e2e:
     runs-on: ubuntu-latest
     steps:
