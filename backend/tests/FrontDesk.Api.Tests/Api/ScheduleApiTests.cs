@@ -89,7 +89,7 @@ public sealed class ScheduleApiTests : IDisposable
     [Fact]
     public async Task A_provider_cannot_check_a_patient_in()
     {
-        var response = await _factory.As(Okafor).Patch($"{Maple}/appointments/a-03", new { status = "arrived" });
+        var response = await _factory.As(Okafor).Patch($"{Maple}/appointments/a-03", new { status = "arrived", version = 1 });
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("confirmed", (await Visit("a-03")).GetProperty("status").GetString());
     }
@@ -97,14 +97,14 @@ public sealed class ScheduleApiTests : IDisposable
     [Fact]
     public async Task A_provider_can_seat_an_arrived_patient()
     {
-        var response = await _factory.As(Okafor).Patch($"{Maple}/appointments/a-06", new { status = "in-chair" });
+        var response = await _factory.As(Okafor).Patch($"{Maple}/appointments/a-06", new { status = "in-chair", version = 1 });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
     public async Task Skipping_steps_is_refused()
     {
-        var response = await _factory.As(Theo).Patch($"{Maple}/appointments/a-04", new { status = "completed" });
+        var response = await _factory.As(Theo).Patch($"{Maple}/appointments/a-04", new { status = "completed", version = 1 });
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
@@ -144,12 +144,12 @@ public sealed class ScheduleApiTests : IDisposable
     {
         var desk = _factory.As(Rosa);
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await desk.Patch($"{Maple}/appointments/a-04", new { status = "cancelled" })).StatusCode);
+            (await desk.Patch($"{Maple}/appointments/a-04", new { status = "cancelled", version = 1 })).StatusCode);
 
-        var cancelled = await desk.Patch($"{Maple}/appointments/a-04", new { status = "cancelled", cancelReason = "patient-cancelled" });
+        var cancelled = await desk.Patch($"{Maple}/appointments/a-04", new { status = "cancelled", cancelReason = "patient-cancelled", version = 1 });
         Assert.Equal("patient-cancelled", (await cancelled.Json()).GetProperty("cancelReason").GetString());
 
-        var restored = await (await desk.Patch($"{Maple}/appointments/a-04", new { status = "scheduled" })).Json();
+        var restored = await (await desk.Patch($"{Maple}/appointments/a-04", new { status = "scheduled", version = 2 })).Json();
         Assert.Equal("scheduled", restored.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, restored.GetProperty("cancelReason").ValueKind);
     }
@@ -160,17 +160,17 @@ public sealed class ScheduleApiTests : IDisposable
         var desk = _factory.As(Rosa);
         // a-05 started at 8:00; it's 9:40.
         Assert.Equal(HttpStatusCode.OK,
-            (await desk.Patch($"{Maple}/appointments/a-05", new { status = "no-show" })).StatusCode);
+            (await desk.Patch($"{Maple}/appointments/a-05", new { status = "no-show", version = 1 })).StatusCode);
         // a-12 starts at 11:00.
         Assert.Equal(HttpStatusCode.Conflict,
-            (await desk.Patch($"{Maple}/appointments/a-12", new { status = "no-show" })).StatusCode);
+            (await desk.Patch($"{Maple}/appointments/a-12", new { status = "no-show", version = 1 })).StatusCode);
     }
 
     [Fact]
     public async Task Another_practices_visit_is_not_found()
     {
         // Theo may open Riverbend, but a-16 is not a Maple visit.
-        var response = await _factory.As(Theo).Patch($"{Maple}/appointments/a-16", new { notes = "x" });
+        var response = await _factory.As(Theo).Patch($"{Maple}/appointments/a-16", new { notes = "x", version = 1 });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -203,6 +203,20 @@ public sealed class ScheduleApiTests : IDisposable
         // Chair 1 has Marcus 9:00-10:30.
         var response = await _factory.As(Rosa).PostAsJsonAsync($"{Maple}/appointments", Booking("maple-c1", "10:00", "10:30"));
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Bookings_sent_at_the_same_moment_never_double_book_a_chair()
+    {
+        // Ten desks book the same free slot at once: exactly one gets it.
+        var desk = _factory.As(Rosa);
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => desk.PostAsJsonAsync($"{Maple}/appointments", Booking("maple-c1", "15:00", "15:30"))));
+
+        await Http.AssertNoServerErrors(attempts);
+        Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(attempts.Where(r => r.StatusCode != HttpStatusCode.Created),
+            r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
     }
 
     [Fact]
@@ -268,10 +282,10 @@ public sealed class ScheduleApiTests : IDisposable
     public async Task Moving_onto_a_taken_slot_gets_409_unless_it_is_an_undo()
     {
         var desk = _factory.As(Rosa);
-        var onto = new { chairId = "maple-c1", start = "2026-11-17T09:30:00" }; // Marcus is there
+        var onto = new { chairId = "maple-c1", start = "2026-11-17T09:30:00", version = 1 }; // Marcus is there
         Assert.Equal(HttpStatusCode.Conflict, (await desk.PostAsJsonAsync($"{Maple}/appointments/a-04/move", onto)).StatusCode);
 
-        var undo = new { chairId = "maple-c1", start = "2026-11-17T09:30:00", restore = true };
+        var undo = new { chairId = "maple-c1", start = "2026-11-17T09:30:00", restore = true, version = 1 };
         Assert.Equal(HttpStatusCode.OK, (await desk.PostAsJsonAsync($"{Maple}/appointments/a-04/move", undo)).StatusCode);
     }
 
@@ -279,7 +293,7 @@ public sealed class ScheduleApiTests : IDisposable
     public async Task A_visit_that_has_checked_in_cannot_move()
     {
         var response = await _factory.As(Rosa).PostAsJsonAsync($"{Maple}/appointments/a-06/move",
-            new { chairId = "maple-c1", start = "2026-11-17T15:00:00" });
+            new { chairId = "maple-c1", start = "2026-11-17T15:00:00", version = 1 });
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 }

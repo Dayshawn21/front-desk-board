@@ -3,7 +3,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { patientSignUp } from '../../api/patientPortal'
 import { ApiError } from '../../api/schedule'
 import { usePatientSession } from '../../hooks/usePatientSession'
-import { usePractices } from '../../hooks/useSchedule'
+import { usePatientPractices } from '../../hooks/useSchedule'
 import { PATIENT_HOME_PATH } from '../../lib/route'
 import { formatTimeRange } from '../../lib/time'
 import { rememberPatientToken } from '../../session/patientStorage'
@@ -27,7 +27,7 @@ export function PatientSignUpPage() {
 
 function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
   const session = usePatientSession()
-  const practices = usePractices()
+  const practices = usePatientPractices()
   const signUp = useMutation({ mutationFn: patientSignUp })
 
   const [practiceId, setPracticeId] = useState('')

@@ -43,9 +43,14 @@ to install: locally it uses a SQLite file.
 
 ```sh
 cd backend
-dotnet test                       # rule tests + API tests
+dotnet test                       # rule tests + API tests, on SQLite
 dotnet run --project src/FrontDesk.Api --urls http://localhost:5187
 ```
+
+To run the API tests on PostgreSQL instead (CI runs both), point
+`FRONTDESK_TEST_POSTGRES` at a server whose user may create databases. Each
+test creates and drops its own:
+`FRONTDESK_TEST_POSTGRES="Host=localhost;Username=...;Password=...;Database=postgres" dotnet test`.
 
 Then, signed in as the front desk (see [Sign-in](#sign-in)):
 
@@ -70,7 +75,7 @@ backend/
     Program.cs   setup: database, JSON, clock, auth, CORS
   tests/FrontDesk.Api.Tests/
     Domain/      xUnit versions of overlap.test.ts, workflow, permissions, billing
-    Api/         the real app in memory against a throwaway SQLite file
+    Api/         the real app in memory against a throwaway SQLite or PostgreSQL database
   Dockerfile     the container image for AWS
 ```
 
@@ -107,19 +112,32 @@ Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) with a
 | Only real workflow steps (no jumping from scheduled to completed)         | 409      |
 | No-show only after the start time                                         | 409      |
 | A save based on an old version: nothing saved, the current visit returned | 409      |
-| Booking or moving onto a taken chair (back to back is fine)               | 409      |
+| A status, notes, cancel-reason change or a move with no `version` at all  | 400      |
+| Booking, moving or restoring onto a taken chair (back to back is fine)    | 409      |
 | Outside opening hours, cancel without a reason, a time with a zone        | 400      |
+| A cancel reason on a visit that isn't cancelled                           | 400      |
 | A payment before checkout                                                 | 409      |
 | A payment of $0, more than the balance, or with an unknown method         | 400      |
 
 The balance comes from the server's own fee list and the patient's plan, never
 from what the browser says is owed.
 
-Two layers stop lost updates. The request carries the `version` it was based
-on, and the database also checks it when saving (`Version` is an EF Core
-concurrency token), so two saves at the same instant can't both win. Booking
-checks the slot and inserts inside one serializable transaction, for the same
-reason.
+Lost updates are stopped at two levels:
+
+- **One visit:** every change that overwrites (status, notes, the cancel
+  reason, a move) must send the `version` it was based on, and the database
+  checks it again when saving (`Version` is an EF Core concurrency token).
+  Checklist ticks merge box by box, so they need no version. A repeated cancel
+  keeps the saved reason; a new reason replaces it.
+- **One chair, or one balance:** booking, moving, restoring a cancelled
+  visit, status and notes changes, and payments all check and then write
+  inside one serializable transaction (`Serializable` in
+  `ScheduleEndpoints.cs`). If two desks act at the same moment, the database
+  refuses one and it gets a 409. Tests fire 10 of the same request at once to
+  prove it.
+
+On PostgreSQL, visit times are `timestamp without time zone`: they're
+practice wall-clock times, and Npgsql would otherwise refuse them.
 
 ### Sign-in
 

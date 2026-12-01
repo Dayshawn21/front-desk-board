@@ -5,6 +5,7 @@ using FrontDesk.Api.Auth;
 using FrontDesk.Api.Data;
 using FrontDesk.Api.Endpoints;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -42,7 +43,17 @@ var origins = config.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options =>
+{
+    // In the tests only, a 500 carries the exception, so a failure in CI says
+    // what went wrong. Never anywhere else: it could expose internals.
+    if (!builder.Environment.IsEnvironment("Testing")) return;
+    options.CustomizeProblemDetails = context =>
+    {
+        var error = context.HttpContext.Features.Get<IExceptionHandlerFeature>()?.Error;
+        if (error is not null) context.ProblemDetails.Extensions["exception"] = error.ToString();
+    };
+});
 
 var app = builder.Build();
 

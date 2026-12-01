@@ -1,22 +1,47 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using FrontDesk.Api.Auth;
+using FrontDesk.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace FrontDesk.Api.Tests.Api;
 
-// Runs the real app in memory against its own throwaway SQLite file, seeded
-// with the demo data, so every test starts from the same schedule.
+// Runs the real app in memory against its own throwaway database, seeded with
+// the demo data, so every test starts from the same schedule.
+//
+// SQLite by default (a temp file). With FRONTDESK_TEST_POSTGRES set to a
+// PostgreSQL connection string, every API test runs on PostgreSQL instead,
+// each in a fresh database that's dropped afterwards; CI does both. Starting
+// the app creates and seeds that database, so each test is also a startup
+// smoke test of the PostgreSQL mapping.
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"frontdesk-test-{Guid.NewGuid():N}.db");
+    public const string PostgresVariable = "FRONTDESK_TEST_POSTGRES";
+
+    private static readonly string? Postgres = Environment.GetEnvironmentVariable(PostgresVariable);
+
+    private readonly string _sqlitePath = Path.Combine(Path.GetTempPath(), $"frontdesk-test-{Guid.NewGuid():N}.db");
+    private readonly string _postgresDatabase = $"frontdesk_test_{Guid.NewGuid():N}";
+
+    public static bool UsesPostgres => !string.IsNullOrWhiteSpace(Postgres);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:FrontDesk", $"Data Source={_dbPath};Pooling=False");
-        builder.UseSetting("Database:Provider", "Sqlite");
+        if (UsesPostgres)
+        {
+            var connection = new NpgsqlConnectionStringBuilder(Postgres) { Database = _postgresDatabase, Pooling = false };
+            builder.UseSetting("ConnectionStrings:FrontDesk", connection.ConnectionString);
+            builder.UseSetting("Database:Provider", "Postgres");
+        }
+        else
+        {
+            builder.UseSetting("ConnectionStrings:FrontDesk", $"Data Source={_sqlitePath};Pooling=False");
+            builder.UseSetting("Database:Provider", "Sqlite");
+        }
         builder.UseSetting("Demo:Now", "2026-11-17T09:40:00");
         builder.UseSetting("Demo:AllowReset", "true");
     }
@@ -32,8 +57,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing && UsesPostgres)
+        {
+            try
+            {
+                using var scope = Services.CreateScope();
+                scope.ServiceProvider.GetRequiredService<FrontDeskDb>().Database.EnsureDeleted();
+            }
+            catch (Exception)
+            {
+                // A throwaway database on a CI service container; leave it.
+            }
+        }
         base.Dispose(disposing);
-        try { File.Delete(_dbPath); } catch (IOException) { /* temp file; the OS cleans up */ }
+        try { File.Delete(_sqlitePath); } catch (IOException) { /* temp file; the OS cleans up */ }
     }
 }
 
@@ -44,4 +81,15 @@ public static class Http
 
     public static Task<HttpResponseMessage> Patch(this HttpClient client, string url, object body) =>
         client.PatchAsJsonAsync(url, body);
+
+    // For the race tests: a 500 means an exception got away, which is never
+    // an acceptable answer. Fail with what the server said (in the Testing
+    // environment its problem details carry the exception).
+    public static async Task AssertNoServerErrors(IEnumerable<HttpResponseMessage> responses)
+    {
+        foreach (var response in responses.Where(r => (int)r.StatusCode >= 500))
+        {
+            Assert.Fail($"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        }
+    }
 }

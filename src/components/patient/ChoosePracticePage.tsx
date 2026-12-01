@@ -1,4 +1,4 @@
-import { usePractices } from '../../hooks/useSchedule'
+import { usePatientPractices } from '../../hooks/useSchedule'
 import { bookingPath, PATIENT_HOME_PATH } from '../../lib/route'
 import { formatTimeRange } from '../../lib/time'
 import { OFFICE_COUNT } from './offices'
@@ -10,7 +10,7 @@ const SUBTITLE = 'Online booking'
 // Each office is a plain link to its booking page, so it can be opened in
 // a new tab or shared like any other link.
 export function ChoosePracticePage() {
-  const practices = usePractices()
+  const practices = usePatientPractices()
 
   if (practices.isError) {
     return (
