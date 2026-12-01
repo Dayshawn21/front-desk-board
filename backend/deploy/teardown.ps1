@@ -1,7 +1,8 @@
 # Deletes everything deploy.ps1 created, so it stops using credits:
 # the ECS service (and the load balancer Express Mode made for it), the
 # database WITH ITS DATA (no final snapshot), the password secret, the images,
-# the IAM roles and the security groups. deploy.ps1 builds it all again.
+# the Cognito staff user pool and its accounts, the IAM roles and the
+# security groups. deploy.ps1 builds it all again (staff must be re-invited).
 #
 #   cd backend
 #   ./deploy/teardown.ps1
@@ -29,6 +30,12 @@ if (AwsOrNull rds describe-db-instances --db-instance-identifier $DbInstance --q
     Write-Step 'Deleting the database (about 5 minutes)'
     Aws rds delete-db-instance --db-instance-identifier $DbInstance --skip-final-snapshot --delete-automated-backups | Out-Null
     Aws rds wait db-instance-deleted --db-instance-identifier $DbInstance
+}
+
+$pool = Get-StaffUserPool
+if ($pool) {
+    Write-Step "Deleting the Cognito user pool $UserPoolName and its staff accounts"
+    Aws cognito-idp delete-user-pool --user-pool-id $pool
 }
 
 if (AwsOrNull secretsmanager describe-secret --secret-id $SecretName --query ARN --output text) {

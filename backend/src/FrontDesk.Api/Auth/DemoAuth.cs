@@ -9,9 +9,9 @@ namespace FrontDesk.Api.Auth;
 
 // Stand-in sign-in for the demo, like the React app's "pick a user" page:
 // the request names a demo staff user in the X-Demo-User header, with no
-// password. NOT security. A real deployment replaces this scheme with JWT
-// bearer tokens from Amazon Cognito (see backend/README.md); the endpoints
-// only read the claims below, so they don't change.
+// password. NOT security. With Auth:Mode set to Cognito this scheme isn't
+// registered at all and Cognito access tokens are used instead (CognitoAuth);
+// the endpoints only read the claims below, so they don't change.
 public class DemoAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,

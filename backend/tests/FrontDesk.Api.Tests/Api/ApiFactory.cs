@@ -4,6 +4,7 @@ using FrontDesk.Api.Auth;
 using FrontDesk.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -17,7 +18,9 @@ namespace FrontDesk.Api.Tests.Api;
 // each in a fresh database that's dropped afterwards; CI does both. Starting
 // the app creates and seeds that database, so each test is also a startup
 // smoke test of the PostgreSQL mapping.
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public sealed class ApiFactory(
+    IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>
 {
     public const string PostgresVariable = "FRONTDESK_TEST_POSTGRES";
 
@@ -44,6 +47,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
         builder.UseSetting("Demo:Now", "2026-11-17T09:40:00");
         builder.UseSetting("Demo:AllowReset", "true");
+        // Extra settings and service overrides for one test class (sign-in mode).
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(key, value);
+        if (services is not null) builder.ConfigureTestServices(services);
     }
 
     // A client signed in as one of the demo staff (u-rosa front desk,

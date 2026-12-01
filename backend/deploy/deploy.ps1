@@ -3,14 +3,17 @@
 # kept, and the service is updated to a freshly built image.
 #
 #   cd backend
-#   ./deploy/deploy.ps1
+#   ./deploy/deploy.ps1                # demo sign-in (the X-Demo-User header)
+#   ./deploy/deploy.ps1 -Auth Cognito  # real sign-in: Amazon Cognito tokens
 #
 # Needs the AWS CLI signed in (`aws login`) and the .NET 10 SDK. No Docker:
 # the SDK builds the image and pushes it to Amazon ECR itself.
 # Remove everything again with ./deploy/teardown.ps1.
 
 param(
-    [string]$Region = 'us-east-2'
+    [string]$Region = 'us-east-2',
+    [ValidateSet('Demo', 'Cognito')]
+    [string]$Auth = 'Demo'
 )
 
 . "$PSScriptRoot/common.ps1"
@@ -128,16 +131,58 @@ $readSecret = New-TempJson (@{
 })
 Aws iam put-role-policy --role-name $ExecutionRoleName --policy-name read-db-password --policy-document "file://$readSecret"
 
+# ── Amazon Cognito: the staff user pool (only with -Auth Cognito) ──
+$environment = @(
+    @{ name = 'Database__Provider'; value = 'Postgres' }
+    @{ name = 'ConnectionStrings__FrontDesk'; value = "Host=$dbHost;Port=5432;Database=frontdesk;Username=frontdesk;SSL Mode=Require" }
+    @{ name = 'Auth__Mode'; value = $Auth }
+)
+if ($Auth -eq 'Cognito') {
+    $pool = Get-StaffUserPool
+    if (-not $pool) {
+        Write-Step "Creating the Cognito user pool $UserPoolName"
+        # Staff are invited by an admin (add-staff.ps1); nobody can sign up.
+        $pool = Aws cognito-idp create-user-pool --pool-name $UserPoolName --user-pool-tier LITE `
+            --username-attributes email --auto-verified-attributes email `
+            --admin-create-user-config AllowAdminCreateUserOnly=true `
+            --account-recovery-setting 'RecoveryMechanisms=[{Priority=1,Name=verified_email}]' `
+            --deletion-protection INACTIVE --user-pool-tags "$TagKey=$TagValue" `
+            --query UserPool.Id --output text
+    }
+    $client = AwsOrNull cognito-idp list-user-pool-clients --user-pool-id $pool --query "UserPoolClients[?ClientName=='$UserPoolClientName'].ClientId | [0]" --output text
+    if (-not $client) {
+        Write-Step "Creating the app client $UserPoolClientName"
+        # A browser app: no client secret. Sign-in with SRP, so the password
+        # never leaves the browser; refresh tokens for staying signed in.
+        $client = Aws cognito-idp create-user-pool-client --user-pool-id $pool --client-name $UserPoolClientName `
+            --no-generate-secret --explicit-auth-flows ALLOW_USER_SRP_AUTH ALLOW_REFRESH_TOKEN_AUTH `
+            --prevent-user-existence-errors ENABLED --enable-token-revocation `
+            --access-token-validity 60 --id-token-validity 60 --refresh-token-validity 12 `
+            --token-validity-units 'AccessToken=minutes,IdToken=minutes,RefreshToken=hours' `
+            --query UserPoolClient.ClientId --output text
+    }
+    # Roles and practices are groups, since access tokens carry groups.
+    $practices = 'maple', 'riverbend'
+    foreach ($group in @('front-desk', 'provider', 'office-manager') + ($practices | ForEach-Object { "practice-$_" })) {
+        if (-not (AwsOrNull cognito-idp get-group --user-pool-id $pool --group-name $group --query Group.GroupName --output text)) {
+            Aws cognito-idp create-group --user-pool-id $pool --group-name $group | Out-Null
+        }
+    }
+    $environment += @(
+        @{ name = 'Cognito__Region'; value = $Region }
+        @{ name = 'Cognito__UserPoolId'; value = $pool }
+        @{ name = 'Cognito__ClientId'; value = $client }
+    )
+    Write-Step "Cognito: user pool $pool, app client $client. Add staff with ./deploy/add-staff.ps1"
+}
+
 # ── ECS Express Mode: Fargate task, HTTPS load balancer, auto scaling ──
 # The password reaches the container as PGPASSWORD, which Npgsql reads, so
 # the connection string never holds it.
 $container = New-TempJson (@{
     image = "$registry/$Repository`:$tag"
     containerPort = 8080
-    environment = @(
-        @{ name = 'Database__Provider'; value = 'Postgres' }
-        @{ name = 'ConnectionStrings__FrontDesk'; value = "Host=$dbHost;Port=5432;Database=frontdesk;Username=frontdesk;SSL Mode=Require" }
-    )
+    environment = $environment
     secrets = @(@{ name = 'PGPASSWORD'; valueFrom = $secretArn })
 })
 
@@ -153,7 +198,7 @@ if (-not $serviceArn) {
         --query service.serviceArn --output text
 }
 else {
-    Write-Step "Updating $ServiceName to $tag"
+    Write-Step "Updating $ServiceName to $tag (sign-in: $Auth)"
     Aws ecs update-express-gateway-service --service-arn $serviceArn --primary-container "file://$container" | Out-Null
 }
 
