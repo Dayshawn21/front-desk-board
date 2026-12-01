@@ -21,6 +21,7 @@ import { BoardHeader } from './BoardHeader'
 import { BookingDrawer } from './BookingDrawer'
 import { CheckInDrawer } from './CheckInDrawer'
 import { DayTotals } from './DayTotals'
+import { LoadingSchedule } from './LoadingSchedule'
 import { PatientFlow } from './PatientFlow'
 import { ScheduleGrid } from './ScheduleGrid'
 import { type ToastMessage, UndoToast } from './UndoToast'
@@ -213,9 +214,7 @@ export function Board({ theme, onThemeChange }: BoardProps) {
           }
         >
           {schedule.isPending ? (
-            <p role="status" className="text-sm text-slate-600">
-              Loading schedule…
-            </p>
+            <LoadingSchedule />
           ) : schedule.isError ? (
             <div
               role="alert"

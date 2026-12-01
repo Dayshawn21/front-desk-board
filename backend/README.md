@@ -259,6 +259,37 @@ Like the app, the demo runs at Tue Nov 17, 2026, 9:40 AM (`Demo:Now` in
 `appsettings.json`), which is what decides whether a no-show is allowed yet.
 Remove that setting to use the real clock.
 
+## Deploying to Azure (free)
+
+The [C# demo](https://front-desk-board-csharp.vercel.app/) runs here: one
+Linux web app on Azure App Service's **Free (F1)** tier, with SQLite as the
+database, so there's no database server, load balancer or public IP to pay
+for. From `backend/`, in PowerShell, signed in with `az login`:
+
+```powershell
+./deploy/azure/deploy.ps1     # create what's missing, build, upload, wait for /health
+./deploy/azure/teardown.ps1   # delete the resource group (the app and its plan)
+```
+
+| Piece                | What                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Resource group**   | `front-desk-board`, holding everything below                                                          |
+| **App Service plan** | `front-desk-board-free`: Free (F1), Linux, in `westus3` (`-Location` to change)                       |
+| **Web app**          | `front-desk-api-<start of your subscription id>`, .NET 10, HTTPS only, Demo sign-in, reset on         |
+| **Database**         | SQLite at `/tmp/frontdesk.db` on the app's own disk: a restart or redeploy starts again from the seed |
+| **CORS**             | the C# demo's Vercel address and `http://localhost:5173` (`-SiteOrigins` to change)                   |
+
+What the Free tier means: the app sleeps after about 20 idle minutes and the
+next request wakes it (the board says "Waking up the server…" meanwhile), and
+it gets 60 CPU minutes a day. A new free subscription may have a Free-tier
+quota of 0 in some regions ("Operation cannot be completed without
+additional quota"); `westus3` worked when `centralus`, `eastus`, `eastus2`
+and `westus2` didn't.
+
+The C# demo is a second Vercel project, `front-desk-board-csharp`, built from
+this repository with `VITE_API_URL` set to the web app's address. **Fill in
+with AI** there needs the project's own `ANTHROPIC_API_KEY`.
+
 ## Deploying to AWS
 
 One script sets it all up, and one takes it all down. From `backend/`, in
