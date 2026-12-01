@@ -1,7 +1,7 @@
 # Deletes everything deploy.ps1 created, so it stops using credits:
 # the ECS service (and the load balancer Express Mode made for it), the
 # database WITH ITS DATA (no final snapshot), the password secret, the images,
-# the Cognito staff user pool and its accounts, the IAM roles and the
+# the Cognito staff user pool and its accounts, the logs, the IAM roles and the
 # security groups. deploy.ps1 builds it all again (staff must be re-invited).
 #
 #   cd backend
@@ -74,4 +74,16 @@ foreach ($name in $DbSecurityGroup, $ApiSecurityGroup) {
     }
 }
 
+# The service's logs (Express Mode names the group after the service).
+$logGroups = (AwsOrNull logs describe-log-groups --log-group-name-prefix "/aws/ecs/default/$ServiceName" --query 'logGroups[].logGroupName' --output text) -split '\s+' | Where-Object { $_ }
+foreach ($group in $logGroups) {
+    Write-Step "Deleting log group $group"
+    Aws logs delete-log-group --log-group-name $group
+}
+
+# --delete-automated-backups above: RDS removes the database's automated
+# snapshots shortly after the database itself, so they may still list for a while.
 Write-Step 'Done. Nothing from deploy.ps1 is left running.'
+# The last lookup above fails on purpose (the group is gone); don't let its
+# exit code make the whole script look failed.
+exit 0
