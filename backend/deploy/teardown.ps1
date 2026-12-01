@@ -27,10 +27,19 @@ $serviceArn = AwsOrNull ecs list-services --cluster default --query "serviceArns
 # rather than report a clean teardown with logs left behind.
 $logGroups = @()
 if ($serviceArn) {
-    $taskDefinition = Aws ecs describe-services --cluster default --services $serviceArn --query 'services[0].taskDefinition' --output text
-    $logOptions = (Aws ecs describe-task-definition --task-definition $taskDefinition `
-            --query 'taskDefinition.containerDefinitions[].logConfiguration.options' --output json) -join "`n" | ConvertFrom-Json
-    $logGroups = @($logOptions | ForEach-Object { $_.'awslogs-group' } | Where-Object { $_ } | Select-Object -Unique)
+    # The service's own taskDefinition can be empty (it was after a forced
+    # new deployment); each deployment always names its own, so read both.
+    # (Windows PowerShell's ConvertFrom-Json passes a JSON array on as one
+    # object; the outer parentheses unroll it.)
+    $taskDefinitions = @(((Aws ecs describe-services --cluster default --services $serviceArn `
+                    --query 'services[0].[taskDefinition, deployments[].taskDefinition][]' --output json) -join "`n" |
+                ConvertFrom-Json) | Where-Object { $_ } | Select-Object -Unique)
+    if (-not $taskDefinitions) { throw "Couldn't find a task definition for $ServiceName, so its log groups are unknown" }
+    $logGroups = @(@(foreach ($taskDefinition in $taskDefinitions) {
+            $logOptions = (Aws ecs describe-task-definition --task-definition $taskDefinition `
+                    --query 'taskDefinition.containerDefinitions[].logConfiguration.options' --output json) -join "`n" | ConvertFrom-Json
+            $logOptions | ForEach-Object { $_.'awslogs-group' }
+        }) | Where-Object { $_ } | Select-Object -Unique)
 }
 
 if ($serviceArn) {
