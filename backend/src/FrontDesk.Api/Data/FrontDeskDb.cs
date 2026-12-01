@@ -3,7 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FrontDesk.Api.Data;
 
-public class FrontDeskDb(DbContextOptions<FrontDeskDb> options) : DbContext(options)
+// The app's tables. One model, two databases: SQLite on a laptop and
+// PostgreSQL (Amazon RDS) in AWS. Each has its own subclass below, because
+// EF Core migrations are written for one provider: each subclass owns its
+// migrations (Data/Migrations/Sqlite, Data/Migrations/Postgres). The
+// endpoints only ever ask for FrontDeskDb.
+public abstract class FrontDeskDb(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Practice> Practices => Set<Practice>();
     public DbSet<Chair> Chairs => Set<Chair>();
@@ -88,3 +93,7 @@ public class FrontDeskDb(DbContextOptions<FrontDeskDb> options) : DbContext(opti
         });
     }
 }
+
+public sealed class SqliteFrontDeskDb(DbContextOptions<SqliteFrontDeskDb> options) : FrontDeskDb(options);
+
+public sealed class PostgresFrontDeskDb(DbContextOptions<PostgresFrontDeskDb> options) : FrontDeskDb(options);

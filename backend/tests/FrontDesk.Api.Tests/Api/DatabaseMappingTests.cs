@@ -8,7 +8,7 @@ namespace FrontDesk.Api.Tests.Api;
 // mapping mistake shows up even on a laptop with no PostgreSQL.
 public class DatabaseMappingTests
 {
-    private static FrontDeskDb PostgresModel() => new(new DbContextOptionsBuilder<FrontDeskDb>()
+    private static FrontDeskDb PostgresModel() => new PostgresFrontDeskDb(new DbContextOptionsBuilder<PostgresFrontDeskDb>()
         .UseNpgsql("Host=unused;Database=unused") // never connects: only builds the model
         .Options);
 

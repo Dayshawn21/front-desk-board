@@ -17,11 +17,20 @@ var config = builder.Configuration;
 var connection = config.GetConnectionString("FrontDesk")
     ?? throw new InvalidOperationException("Set ConnectionStrings:FrontDesk.");
 var provider = config["Database:Provider"] ?? "Sqlite";
-builder.Services.AddDbContext<FrontDeskDb>(options =>
+// Each provider has its own context type, which owns its migrations; the
+// endpoints ask for FrontDeskDb and get whichever one this is.
+if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
 {
-    if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase)) options.UseNpgsql(connection);
-    else options.UseSqlite(connection);
-});
+    builder.Services.AddDbContext<FrontDeskDb, PostgresFrontDeskDb>(options => options.UseNpgsql(connection));
+}
+else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<FrontDeskDb, SqliteFrontDeskDb>(options => options.UseSqlite(connection));
+}
+else
+{
+    throw new InvalidOperationException($"Database:Provider must be Sqlite or Postgres, not '{provider}'.");
+}
 
 // ── JSON shaped like the React app's types ──
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -80,13 +89,16 @@ builder.Services.AddProblemDetails(options =>
 
 var app = builder.Build();
 
-// Create the tables and load the fake seed data. Fine for a demo; a real
-// deployment would run EF Core migrations instead (see README).
-if (config.GetValue("Database:CreateAndSeed", true))
+// Bring the database up to the latest migration, then load the fake seed
+// data into an empty one. EF Core takes a lock while migrating, so two tasks
+// starting at once don't both apply the same migration. Turn it off
+// (Database:MigrateOnStartup=false) to run migrations as a separate deploy
+// step instead (see README).
+if (config.GetValue("Database:MigrateOnStartup", true))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<FrontDeskDb>();
-    db.Database.EnsureCreated();
+    DatabaseSetup.Migrate(db);
     Seed.Apply(db);
 }
 

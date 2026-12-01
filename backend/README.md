@@ -79,10 +79,47 @@ Then, signed in as the front desk (see [Sign-in](#sign-in)):
 curl -H "X-Demo-User: u-rosa" "http://localhost:5187/api/practices/maple/schedule?date=2026-11-17"
 ```
 
-The first run creates `src/FrontDesk.Api/frontdesk.db` with the seed data.
-Delete that file to start fresh, and **after pulling changes to the tables**:
-until migrations are added (see [What's next](#whats-next)), an old file
-keeps its old tables and the API fails on the missing ones.
+The first run creates `src/FrontDesk.Api/frontdesk.db` from the migrations
+and loads the seed data. Later runs apply any new migrations, so pulling a
+change to the tables doesn't mean deleting the file. Delete it to start fresh.
+
+One exception: a `frontdesk.db` made **before** the API used migrations has
+the tables but no migration history. The API stops at startup and says so;
+delete that file once and it's rebuilt.
+
+## The database: EF Core migrations
+
+The tables come from EF Core migrations, and there are **two sets**, because
+a migration is written for one database: `Data/Migrations/Sqlite` for a
+laptop and `Data/Migrations/Postgres` for RDS. Each has its own context type
+(`SqliteFrontDeskDb`, `PostgresFrontDeskDb`, both a `FrontDeskDb`), and the
+endpoints only see `FrontDeskDb`.
+
+On startup the API applies any migrations the database doesn't have yet
+(`Database:MigrateOnStartup`, on by default), then seeds an empty database.
+EF Core holds a lock while migrating, so two tasks starting at once don't
+apply the same migration twice.
+
+### Changing the tables
+
+Change the model (`Domain/`, `Data/FrontDeskDb.cs`), then add a migration
+**for both providers**, from `backend/`:
+
+```sh
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/FrontDesk.Api --context SqliteFrontDeskDb --output-dir Data/Migrations/Sqlite
+dotnet ef migrations add <Name> --project src/FrontDesk.Api --context PostgresFrontDeskDb --output-dir Data/Migrations/Postgres
+```
+
+Read both generated files before committing: a rename can come out as a drop
+and an add, which loses the column's data. A test (`MigrationTests`) fails
+while either set is behind the model, so a forgotten migration can't reach
+`main`.
+
+To migrate as its own deploy step instead of at startup, set
+`Database:MigrateOnStartup=false` and apply the Postgres migrations to the
+database before starting the new version, with `dotnet ef database update`
+or a migration bundle (`dotnet ef migrations bundle`).
 
 ## What's in it
 
@@ -90,7 +127,7 @@ keeps its old tables and the API fails on the missing ones.
 backend/
   src/FrontDesk.Api/
     Domain/      the rules, ported from src/lib: Overlap, Workflow, Permissions, Billing
-    Data/        EF Core DbContext and the seed (src/mocks/seed.ts)
+    Data/        EF Core DbContext, migrations (one set per database), the seed (src/mocks/seed.ts)
     Auth/        sign-in (demo header or Cognito tokens), and CurrentUser from the claims
     Endpoints/   the HTTP routes
     Program.cs   setup: database, JSON, clock, auth, CORS
@@ -245,16 +282,13 @@ change the fake data or reset it. Before anything real:
 1. **Deploy with `-Auth Cognito`**, invite staff with `add-staff.ps1`, and
    build the React app with the Cognito settings (see
    [Real sign-in from the board](#real-sign-in-from-the-board)).
-2. **`Demo:AllowReset` off**, and EF Core migrations in place of
-   `EnsureCreated` (see below).
+2. **`Demo:AllowReset` off**, so nobody can wipe the data.
 3. **The React app: S3 + CloudFront or Amplify.** Build it with
    `VITE_API_URL` set to the service URL, and set the API's `Cors:Origins` to
    the site's address.
 
 ## What's next
 
-- **EF Core migrations** in place of `EnsureCreated`, so schema changes are
-  versioned, run on deploy, and don't need the local database deleted.
 - **Not ported yet:** the patient portal (sign-up, sign-in, password reset,
   booking), the AI booking route (still a Vercel function), and pushed live
   updates (SignalR or server-sent events, in place of the 10-second check).
