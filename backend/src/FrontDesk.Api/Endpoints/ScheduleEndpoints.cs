@@ -46,16 +46,24 @@ public static class ScheduleEndpoints
 {
     public static void MapScheduleEndpoints(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/api").RequireAuthorization();
+        // Every route here needs sign-in (401 without it) and a role and
+        // practice (403). The descriptions and responses feed the Swagger page.
+        var api = app.MapGroup("/api").RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        api.MapGet("/me", (ClaimsPrincipal principal) => CurrentUser.From(principal));
+        api.MapGet("/me", (ClaimsPrincipal principal) => CurrentUser.From(principal))
+            .WithTags("Staff").WithSummary("Who is signed in: id, name, role and practice");
 
         api.MapGet("/practices", async (ClaimsPrincipal principal, FrontDeskDb db) =>
         {
             var user = CurrentUser.From(principal);
             var practices = await db.Practices.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
             return practices.Where(p => user.CanUse(p.Id));
-        });
+        })
+            .WithTags("Staff")
+            .WithSummary("The practices this person can open")
+            .WithDescription("Staff see their own practice; the office manager sees every practice.");
 
         // The board's "Reset demo data": puts the seed back for everyone.
         // Wipes every practice's data back to the seed, so it's off unless
@@ -70,7 +78,12 @@ public static class ScheduleEndpoints
             }
             Seed.Reset(db);
             return Results.NoContent();
-        });
+        })
+            .WithTags("Demo")
+            .WithSummary("Reset demo data: put every practice back to the seed")
+            .WithDescription("Only where Demo:AllowReset is on; otherwise 404.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         var practice = api.MapGroup("/practices/{practiceId}").AddEndpointFilter(async (ctx, next) =>
         {
@@ -82,12 +95,61 @@ public static class ScheduleEndpoints
                 : Problem(StatusCodes.Status403Forbidden, "You can't open another practice's schedule.");
         });
 
-        practice.MapGet("/schedule", GetSchedule);
-        practice.MapPost("/appointments", CreateAppointment);
-        practice.MapPatch("/appointments/{appointmentId}", UpdateAppointment);
-        practice.MapPost("/appointments/{appointmentId}/move", MoveAppointment);
-        practice.MapPost("/appointments/{appointmentId}/payments", RecordPayment);
-        practice.MapPost("/payments/{paymentId}/void", VoidPayment);
+        practice.MapGet("/schedule", GetSchedule)
+            .WithTags("Schedule")
+            .WithSummary("One day's schedule: chairs, patients, visits, fees and payments")
+            .WithDescription("practiceId: maple or riverbend. date: YYYY-MM-DD (the demo's day is 2026-11-17).")
+            .Produces<ScheduleDay>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        practice.MapPost("/appointments", CreateAppointment)
+            .WithTags("Appointments")
+            .WithSummary("Book a visit")
+            .WithDescription("Times are the practice's wall-clock time, with no time zone. " +
+                "409 if the chair is taken (back to back is fine); 400 outside opening hours.")
+            .Produces<Appointment>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        practice.MapPatch("/appointments/{appointmentId}", UpdateAppointment)
+            .WithTags("Appointments")
+            .WithSummary("Change a visit's status, notes, cancel reason or checklist")
+            .WithDescription("A status, notes or cancel-reason change must send the version it was based on: " +
+                "400 without one, 409 with the current visit if someone changed it first. Only real workflow " +
+                "steps are allowed (409 otherwise), and each needs its role's permission (403). Checklist " +
+                "boxes merge one by one and need no version.")
+            .Produces<Appointment>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        practice.MapPost("/appointments/{appointmentId}/move", MoveAppointment)
+            .WithTags("Appointments")
+            .WithSummary("Move a visit that hasn't checked in to another time or chair, the same day")
+            .WithDescription("409 if the new place is taken or the visit has checked in. restore: true is Undo " +
+                "of a move and puts it back even if that overlaps now.")
+            .Produces<Appointment>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        practice.MapPost("/appointments/{appointmentId}/payments", RecordPayment)
+            .WithTags("Billing")
+            .WithSummary("Record a payment at checkout (pretend: nothing is charged)")
+            .WithDescription("The balance comes from the server's fee list and the patient's plan. " +
+                "409 before checkout; 400 for $0, more than the balance, or an unknown method.")
+            .Produces<Payment>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        practice.MapPost("/payments/{paymentId}/void", VoidPayment)
+            .WithTags("Billing")
+            .WithSummary("Undo a payment")
+            .Produces<Payment>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     private static async Task<IResult> GetSchedule(string practiceId, DateOnly date, FrontDeskDb db)

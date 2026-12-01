@@ -10,7 +10,8 @@ BeforeAll {
     function Invoke-Teardown([object[]]$Rules = @(), [hashtable]$Parameters = @{ Yes = $true }) {
         New-FakeAws (@($Rules) + @(
                 Rule 'ecs list-services' -Out 'arn:aws:ecs:us-east-2:123456789012:service/default/front-desk-api'
-                Rule 'ecs describe-services' -Out 'arn:aws:ecs:us-east-2:123456789012:task-definition/front-desk-api:7'
+                # [the service's own task definition, then each deployment's], as JSON.
+                Rule 'ecs describe-services' -Out '["arn:aws:ecs:us-east-2:123456789012:task-definition/front-desk-api:7","arn:aws:ecs:us-east-2:123456789012:task-definition/front-desk-api:7"]'
                 Rule 'ecs describe-task-definition' -Out '[{"awslogs-group":"/ecs/front-desk-api","awslogs-region":"us-east-2"},null]'
                 Rule 'describe-db-instances' -Out 'available'
                 Rule 'cognito-idp list-user-pools' -Out 'us-east-2_POOL'
@@ -42,6 +43,22 @@ Describe 'teardown.ps1' {
         $deleted = @(Get-AwsCall 'logs delete-log-group')
         $deleted.Count | Should -Be 1
         $deleted[0].line | Should -Match '--log-group-name /ecs/front-desk-api$'
+    }
+
+    It "finds the log groups when only the deployment names the task definition" {
+        # After a forced new deployment the service's own taskDefinition came
+        # back empty (null); teardown asked for a task definition called "None".
+        Invoke-Teardown @(Rule 'ecs describe-services' -Out '[null,"arn:aws:ecs:us-east-2:123456789012:task-definition/front-desk-api:8"]')
+
+        Get-AwsCall 'ecs describe-task-definition' | Should -HaveCount 1
+        (Get-AwsCall 'ecs describe-task-definition')[0].line | Should -Match 'front-desk-api:8'
+        Get-AwsCall 'logs delete-log-group' | Should -HaveCount 1
+    }
+
+    It "stops if the service names no task definition at all" {
+        { Invoke-Teardown @(Rule 'ecs describe-services' -Out '[null]') } | Should -Throw "*Couldn't find a task definition*"
+
+        Get-AwsCall $Deletes | Should -HaveCount 0
     }
 
     It "skips a log group that's already gone" {

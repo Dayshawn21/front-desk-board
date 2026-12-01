@@ -153,6 +153,16 @@ backend/
 
 All of them need a signed-in user, except `/health`.
 
+**Try them on the [Swagger page](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger)**
+(`/swagger` on any running API; its address alone redirects there). Press
+**Authorize**, enter `u-rosa`, `u-okafor` or `u-theo`, and **Execute**: the
+same rules apply as from the board, so a provider booking a visit gets a 403.
+The page reads the OpenAPI description at `/openapi/v1.json`, built by
+ASP.NET Core's own OpenAPI support from the endpoints' summaries and response
+types (`ApiDocs.cs`). Under `-Auth Cognito`, Authorize takes an access token
+instead. Both are public: they describe the API, and every call still has to
+sign in.
+
 | Method  | Path                                                  | Does                                                                     |
 | ------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
 | `GET`   | `/health`                                             | For the load balancer's health check                                     |

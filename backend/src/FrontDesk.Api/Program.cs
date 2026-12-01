@@ -70,6 +70,9 @@ builder.Services.AddAuthorizationBuilder().SetDefaultPolicy(new AuthorizationPol
     .RequireClaim(CurrentUser.PracticeClaim)
     .Build());
 
+// ── The API's description and its Swagger page (/swagger) ──
+builder.Services.AddApiDocs(cognito: authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase));
+
 // ── The React dev server and the deployed site call this API ──
 var origins = config.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
@@ -109,8 +112,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // The load balancer calls this to check the app is up.
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
+    .WithTags("Health").WithSummary("Is the API up? (no sign-in)");
 app.MapScheduleEndpoints();
+app.MapApiDocs();
 
 app.Run();
 

@@ -9,6 +9,7 @@ TanStack Query, and tested with Vitest, Playwright and axe.
 
 **[Live demo](https://front-desk-board.vercel.app/)** ·
 **[Live demo on the C# API](https://front-desk-board-csharp.vercel.app/)** ·
+[API docs (Swagger)](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger) ·
 [Architecture](docs/ARCHITECTURE.md) · [Design notes](NOTE.md) ·
 [Guided tour](docs/TOUR.md) · [All features](docs/FEATURES.md)
 
