@@ -73,7 +73,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// App Runner and load balancers call this to check the app is up.
+// The load balancer calls this to check the app is up.
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapScheduleEndpoints();
 

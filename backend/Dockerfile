@@ -1,4 +1,5 @@
-# The API as a container image, for AWS App Runner or ECS Fargate.
+# The API as a container image, for Docker. (deploy/deploy.ps1 builds the same
+# image with the .NET SDK instead, so deploying needs no Docker.)
 # Build from the backend folder:  docker build -t front-desk-api .
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
