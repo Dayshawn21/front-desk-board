@@ -15,7 +15,9 @@ $InfrastructureRoleName = 'frontdesk-ecs-express-infrastructure'
 $UserPoolName = 'front-desk-board-staff'
 $UserPoolClientName = 'front-desk-board-web'
 
-$AwsExe = (Get-Command aws -ErrorAction SilentlyContinue).Source
+# FRONTDESK_AWS_EXE: the tests point this at a fake CLI (tests/fake-aws.ps1).
+$AwsExe = $env:FRONTDESK_AWS_EXE
+if (-not $AwsExe) { $AwsExe = (Get-Command aws -ErrorAction SilentlyContinue).Source }
 if (-not $AwsExe) { $AwsExe = 'C:\Program Files\Amazon\AWSCLIV2\aws.exe' }
 if (-not (Test-Path $AwsExe)) { throw 'Install the AWS CLI first: winget install --id Amazon.AWSCLI' }
 $env:AWS_REGION = $Region

@@ -74,7 +74,8 @@ devices; drag to book and move visits, with a keyboard alternative.
 
 ## Numbers
 
-648 unit tests and 96 Playwright tests (user flows, the AI assist with its route faked, and
-axe in light and dark) run in CI on every push, with Lighthouse on 25 pages and board states
+648 unit tests, 96 Playwright tests (user flows, the AI assist with its route faked, and
+axe in light and dark), and 24 Pester tests of the AWS deploy scripts (against a fake AWS
+CLI) run in CI on every push, with Lighthouse on 25 pages and board states
 (light and dark, phone and desktop), which must score 100 for Accessibility, Best Practices
 and SEO.
