@@ -117,9 +117,21 @@ while either set is behind the model, so a forgotten migration can't reach
 `main`.
 
 To migrate as its own deploy step instead of at startup, set
-`Database:MigrateOnStartup=false` and apply the Postgres migrations to the
-database before starting the new version, with `dotnet ef database update`
-or a migration bundle (`dotnet ef migrations bundle`).
+`Database:MigrateOnStartup=false` and apply the Postgres migrations before
+starting the new version. Always name the context **and** the database, so
+the tools can't pick another one:
+
+```sh
+dotnet ef database update --project src/FrontDesk.Api --context PostgresFrontDeskDb \
+  --connection "Host=<rds endpoint>;Database=frontdesk;Username=frontdesk;SSL Mode=Require"
+```
+
+(`PGPASSWORD` holds the password, as for the app. A migration bundle,
+`dotnet ef migrations bundle`, takes the same `--connection`.) Without
+`--connection`, the tools use the app's own settings, the same way the app
+does: `ConnectionStrings__FrontDesk` and `Database__Provider`, then
+`appsettings.json`. With none for PostgreSQL, they stop and say what to set,
+rather than migrate some default database.
 
 ## What's in it
 
