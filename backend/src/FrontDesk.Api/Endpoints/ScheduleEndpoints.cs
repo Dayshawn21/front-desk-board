@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Security.Claims;
 using FrontDesk.Api.Auth;
 using FrontDesk.Api.Data;
@@ -34,7 +35,12 @@ public record ScheduleDay(
     DateOnly Date,
     List<Chair> Chairs,
     List<Patient> Patients,
-    List<Appointment> Appointments);
+    List<Appointment> Appointments,
+    List<Fee> Fees, // this practice's fee list
+    List<Payment> Payments); // payments for this day's visits, voided ones included
+
+// A payment at checkout (pretend only: nothing is charged).
+public record NewPaymentRequest(int Cents, PaymentMethod Method);
 
 public static class ScheduleEndpoints
 {
@@ -51,6 +57,15 @@ public static class ScheduleEndpoints
             return practices.Where(p => user.CanUse(p.Id));
         });
 
+        // The board's "Reset demo data": puts the seed back for everyone.
+        // Only on a demo deployment (Demo:AllowReset); a 404 anywhere else.
+        api.MapPost("/demo/reset", (IConfiguration config, FrontDeskDb db) =>
+        {
+            if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+            Seed.Reset(db);
+            return Results.NoContent();
+        });
+
         var practice = api.MapGroup("/practices/{practiceId}").AddEndpointFilter(async (ctx, next) =>
         {
             // Tenant check for every route under a practice.
@@ -65,6 +80,8 @@ public static class ScheduleEndpoints
         practice.MapPost("/appointments", CreateAppointment);
         practice.MapPatch("/appointments/{appointmentId}", UpdateAppointment);
         practice.MapPost("/appointments/{appointmentId}/move", MoveAppointment);
+        practice.MapPost("/appointments/{appointmentId}/payments", RecordPayment);
+        practice.MapPost("/payments/{paymentId}/void", VoidPayment);
     }
 
     private static async Task<IResult> GetSchedule(string practiceId, DateOnly date, FrontDeskDb db)
@@ -75,15 +92,92 @@ public static class ScheduleEndpoints
         var dayStart = date.ToDateTime(TimeOnly.MinValue);
         var dayEnd = dayStart.AddDays(1);
 
+        var appointments = await db.Appointments.AsNoTracking()
+            .Where(a => a.PracticeId == practiceId && a.Start >= dayStart && a.Start < dayEnd)
+            .OrderBy(a => a.Start).ThenBy(a => a.Id)
+            .ToListAsync();
+        var visitIds = appointments.Select(a => a.Id).ToList();
+        var payments = await db.Payments.AsNoTracking()
+            .Where(p => p.PracticeId == practiceId && visitIds.Contains(p.AppointmentId))
+            .ToListAsync();
+
         return Results.Ok(new ScheduleDay(
             practice,
             date,
             await db.Chairs.AsNoTracking().Where(c => c.PracticeId == practiceId).OrderBy(c => c.Id).ToListAsync(),
             await db.Patients.AsNoTracking().Where(p => p.PracticeId == practiceId).OrderBy(p => p.Id).ToListAsync(),
-            await db.Appointments.AsNoTracking()
-                .Where(a => a.PracticeId == practiceId && a.Start >= dayStart && a.Start < dayEnd)
-                .OrderBy(a => a.Start).ThenBy(a => a.Id)
-                .ToListAsync()));
+            appointments,
+            await db.Fees.AsNoTracking().Where(f => f.PracticeId == practiceId).OrderBy(f => f.Id).ToListAsync(),
+            payments.OrderBy(p => p.RecordedAt).ToList()));
+    }
+
+    // Records a payment for a checked-out visit and ticks "Copay collected"
+    // in the same save. The balance comes from the server's own fee list and
+    // the patient's plan, never from what the browser says is owed.
+    private static async Task<IResult> RecordPayment(
+        string practiceId, string appointmentId, NewPaymentRequest input,
+        ClaimsPrincipal principal, FrontDeskDb db)
+    {
+        var user = CurrentUser.From(principal);
+        if (!user.Can(Permission.RecordPayment)) return Forbidden("take payments");
+
+        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
+        if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
+        if (appt.Status != AppointmentStatus.Completed)
+        {
+            return Problem(StatusCodes.Status409Conflict, "Check the patient out before taking payment.");
+        }
+        if (!Enum.IsDefined(input.Method)) return Problem(StatusCodes.Status400BadRequest, "Choose card, cash or other.");
+        if (input.Cents <= 0) return Problem(StatusCodes.Status400BadRequest, "Enter an amount more than $0.00.");
+
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appt.PatientId && p.PracticeId == practiceId);
+        var fees = await db.Fees.AsNoTracking().Where(f => f.PracticeId == practiceId).ToListAsync();
+        var share = Billing.EstimateVisit(Billing.LineItemsFor(appt.Type, fees), patient?.Insurance).PatientCents;
+        var balance = Billing.BalanceDue(share, await db.Payments.Where(p => p.AppointmentId == appt.Id).ToListAsync());
+        if (balance == 0) return Problem(StatusCodes.Status400BadRequest, "Nothing to collect for this visit.");
+        if (input.Cents > balance)
+        {
+            return Problem(StatusCodes.Status400BadRequest,
+                $"That's more than the ${(balance / 100m).ToString("N2", CultureInfo.InvariantCulture)} balance.");
+        }
+
+        var payment = new Payment
+        {
+            Id = $"pay-{Guid.NewGuid():N}"[..16],
+            PracticeId = practiceId,
+            AppointmentId = appt.Id,
+            Cents = input.Cents,
+            Method = input.Method,
+            RecordedAt = DateTimeOffset.UtcNow, // the real time, not the demo clock
+            TickedCopay = !appt.Checklist.CopayCollected,
+        };
+        db.Payments.Add(payment);
+        appt.Checklist.CopayCollected = true;
+        await db.SaveChangesAsync();
+        return Results.Created($"/api/practices/{practiceId}/payments/{payment.Id}", payment);
+    }
+
+    // Undo for a payment: marks it voided (the record stays) and unticks
+    // "Copay collected" only if this payment ticked it and no other payment
+    // for the visit still stands. A real system would refund the charge.
+    private static async Task<IResult> VoidPayment(
+        string practiceId, string paymentId, ClaimsPrincipal principal, FrontDeskDb db)
+    {
+        var user = CurrentUser.From(principal);
+        if (!user.Can(Permission.RecordPayment)) return Forbidden("undo payments");
+
+        var payment = await db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId && p.PracticeId == practiceId);
+        if (payment is null) return Problem(StatusCodes.Status404NotFound, $"Payment not found: {paymentId}");
+        if (payment.Voided) return Problem(StatusCodes.Status409Conflict, "That payment was already undone.");
+
+        payment.Voided = true;
+        var otherPaid = await db.Payments.AnyAsync(p =>
+            p.AppointmentId == payment.AppointmentId && p.Id != payment.Id && !p.Voided);
+        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == payment.AppointmentId && a.PracticeId == practiceId);
+        if (appt is not null && payment.TickedCopay && !otherPaid) appt.Checklist.CopayCollected = false;
+
+        await db.SaveChangesAsync();
+        return Results.Ok(payment);
     }
 
     private static async Task<IResult> CreateAppointment(

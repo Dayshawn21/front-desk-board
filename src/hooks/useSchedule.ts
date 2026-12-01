@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { parseBookingText } from '../api/assist'
+import type {
+  AppointmentPatch,
+  MoveTo,
+  NewAppointment,
+  NewPayment,
+} from '../api/schedule'
+// The mock or the C# API, whichever VITE_API_URL picks (see staffApi.ts).
 import {
   createAppointment,
   fetchPractices,
@@ -8,14 +15,10 @@ import {
   moveAppointment,
   recordPayment,
   resetDemoData,
-  subscribeToMockDb,
+  subscribeToChanges,
   updateAppointment,
   voidPayment,
-  type AppointmentPatch,
-  type MoveTo,
-  type NewAppointment,
-  type NewPayment,
-} from '../api/schedule'
+} from '../api/staffApi'
 
 // Query keys in one place so mutations (Day 2) can invalidate the right cache.
 export const queryKeys = {
@@ -116,15 +119,16 @@ export function useParseBooking(practiceId: string) {
   })
 }
 
-// When another tab changes the shared mock db (a patient books online, the
-// desk in another tab checks someone in), mark every cached schedule stale,
-// so whatever is on screen refetches. With a real server this would be a
-// WebSocket or SSE message saying which practice changed.
+// When someone else changes the data (a patient books online, the desk in
+// another tab checks someone in), mark every cached schedule stale, so
+// whatever is on screen refetches. The mock hears other tabs through the
+// browser's "storage" event; the C# API is checked every few seconds until
+// it can push a WebSocket or SSE message saying which practice changed.
 export function useLiveScheduleUpdates() {
   const queryClient = useQueryClient()
   useEffect(
     () =>
-      subscribeToMockDb(() => {
+      subscribeToChanges(() => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.allSchedules })
         // The patient pages too: their visits and the open times.
         void queryClient.invalidateQueries({ queryKey: queryKeys.patient })
@@ -134,12 +138,16 @@ export function useLiveScheduleUpdates() {
 }
 
 // Reset demo data: the seed comes back in every tab (the others hear it
-// through the storage event; this tab refetches here).
+// through the storage event, or their next check of the server; this tab
+// refetches here). With the server, the refetch waits for the reset.
 export function useResetDemoData() {
   const queryClient = useQueryClient()
-  return () => {
-    resetDemoData()
-    void queryClient.invalidateQueries({ queryKey: queryKeys.allSchedules })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.patient })
+  return async () => {
+    try {
+      await resetDemoData()
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allSchedules })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patient })
+    }
   }
 }

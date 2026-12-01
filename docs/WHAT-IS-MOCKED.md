@@ -9,6 +9,11 @@ This is a front-end demo. The data, the staff sign-in and the patient accounts r
   every open tab. Each call reads, changes, and writes the whole database in one
   synchronous step, so two tabs don't overwrite each other. Other browsers or devices
   don't share it, and if storage is blocked or full the data stays in that tab's memory.
+- **The real API, if you run it.** `backend/` is a C# API that does the staff side
+  (schedule, booking, status, moves, payments) on a server, with the rules enforced
+  there. Set `VITE_API_URL` and the board uses it in place of the mock; the live demo
+  doesn't, so it needs no server. Its sign-in is still the demo header, and the
+  patient pages stay on the mock either way. See [backend/README.md](../backend/README.md).
 - **Live updates.** When one tab saves, the browser fires a `storage` event in the
   other tabs; the app listens (`subscribeToMockDb`) and marks every cached schedule
   stale, so TanStack Query refetches what's on screen. A real server would push the

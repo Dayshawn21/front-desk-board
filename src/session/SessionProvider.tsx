@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
+import { setApiUser } from '../api/staffApi'
 import { findUser } from '../mocks/users'
 import type { StaffUser } from '../types'
 import { SessionContext } from './SessionContext'
@@ -24,6 +25,11 @@ export function SessionProvider({
     return (id && findUser(id)) || null
   })
   const [practiceId, setPracticeId] = useState(user?.practiceId ?? 'maple')
+
+  // Tell the API who's signed in, before any query below this runs. Cheap
+  // and idempotent, so it runs on every render rather than in an effect
+  // (an effect would run after the children's first requests).
+  setApiUser(user?.id ?? null)
 
   const signIn = (userId: string) => {
     const next = findUser(userId)
