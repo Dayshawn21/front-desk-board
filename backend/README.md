@@ -29,7 +29,7 @@ In PowerShell, set the variable first: `$env:VITE_API_URL = "http://localhost:51
 
 Sign in as anyone and the board loads, saves, moves and takes payments
 through the API. **Reset demo data** in the account menu resets the server's
-database. The switch is `src/api/staffApi.ts`; the HTTP client is
+database (locally only: see [Reset demo data](#reset-demo-data)). The switch is `src/api/staffApi.ts`; the HTTP client is
 `src/api/server.ts`. Other people's changes show up within 10 seconds (or
 when the tab gets focus), since the server can't push yet.
 
@@ -164,7 +164,7 @@ All of them need a signed-in user, except `/health`.
 | `POST`  | `/api/practices/{id}/appointments/{visitId}/move`     | Another chair or time, same day                                          |
 | `POST`  | `/api/practices/{id}/appointments/{visitId}/payments` | Record a pretend payment at checkout                                     |
 | `POST`  | `/api/practices/{id}/payments/{paymentId}/void`       | Undo a payment (the record stays, voided)                                |
-| `POST`  | `/api/demo/reset`                                     | Put the seed back (only with `Demo:AllowReset`)                          |
+| `POST`  | `/api/demo/reset`                                     | Put the seed back (only with `Demo:AllowReset`; otherwise 404)           |
 
 The JSON matches `src/types.ts`: camelCase fields, statuses like `"in-chair"`,
 times like `"2026-11-17T09:00:00"` (practice wall clock, no time zone).
@@ -176,6 +176,7 @@ Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) with a
 | Rule                                                                      | Response |
 | ------------------------------------------------------------------------- | -------- |
 | Not signed in                                                             | 401      |
+| Reset demo data where `Demo:AllowReset` is off (production, by default)   | 404      |
 | Staff open only their own practice; the office manager can switch         | 403      |
 | Each role's permissions (the table in `docs/ARCHITECTURE.md`)             | 403      |
 | A visit, patient or chair from another practice                           | 404      |
@@ -237,6 +238,21 @@ The endpoints only read claims (user id, role, practice) through
 `CurrentUser` (`Auth/CognitoAuth.cs` turns the token into them), so every
 permission rule above applies the same way in both modes.
 
+### Reset demo data
+
+The board's **Reset demo data** wipes every practice back to the seed, so
+the API only allows it where `Demo:AllowReset` is on:
+
+| Where                                       | Environment   | Reset                                 |
+| ------------------------------------------- | ------------- | ------------------------------------- |
+| `dotnet run` (the launch profile)           | `Development` | on (`appsettings.Development.json`)   |
+| The tests                                   | `Testing`     | on                                    |
+| AWS, and anything else (`appsettings.json`) | `Production`  | **off**: a 404 saying it's turned off |
+| AWS deployed with `deploy.ps1 -AllowReset`  | `Production`  | on, for a demo                        |
+
+When it's off, the board says "Demo data wasn't reset: Resetting the demo
+data is turned off on this server."
+
 ### The clock
 
 Like the app, the demo runs at Tue Nov 17, 2026, 9:40 AM (`Demo:Now` in
@@ -251,6 +267,7 @@ PowerShell, signed in with `aws login`:
 ```powershell
 ./deploy/deploy.ps1                 # create what's missing, build, push, deploy (first run ~15 min)
 ./deploy/deploy.ps1 -Auth Cognito   # the same, with real sign-in (Amazon Cognito)
+./deploy/deploy.ps1 -AllowReset     # a demo: let "Reset demo data" wipe it (off otherwise)
 ./deploy/add-staff.ps1 -Email rosa@example.com -Role front-desk -Practice maple
 ./deploy/teardown.ps1               # delete all of it, database data included
 ```
@@ -289,13 +306,12 @@ account that comes out of the credits. Run `teardown.ps1` when you're not
 demoing it.
 
 **Deployed with the demo header, it's not secured:** anyone with the URL can
-change the fake data or reset it. Before anything real:
+change the fake data (and reset it, with `-AllowReset`). Before anything real:
 
 1. **Deploy with `-Auth Cognito`**, invite staff with `add-staff.ps1`, and
    build the React app with the Cognito settings (see
    [Real sign-in from the board](#real-sign-in-from-the-board)).
-2. **`Demo:AllowReset` off**, so nobody can wipe the data.
-3. **The React app: S3 + CloudFront or Amplify.** Build it with
+2. **The React app: S3 + CloudFront or Amplify.** Build it with
    `VITE_API_URL` set to the service URL, and set the API's `Cors:Origins` to
    the site's address.
 

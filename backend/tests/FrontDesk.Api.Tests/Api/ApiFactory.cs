@@ -18,9 +18,14 @@ namespace FrontDesk.Api.Tests.Api;
 // each in a fresh database that's dropped afterwards; CI does both. Starting
 // the app creates and seeds that database, so each test is also a startup
 // smoke test of the PostgreSQL mapping.
+// environment: the ASP.NET Core environment, so appsettings.{environment}.json
+// applies. allowReset: true (most tests reset between runs), or null to
+// leave Demo:AllowReset to the app's own settings files.
 public sealed class ApiFactory(
     IReadOnlyDictionary<string, string>? settings = null,
-    Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>
+    Action<IServiceCollection>? services = null,
+    string environment = "Testing",
+    bool? allowReset = true) : WebApplicationFactory<Program>
 {
     public const string PostgresVariable = "FRONTDESK_TEST_POSTGRES";
 
@@ -33,7 +38,7 @@ public sealed class ApiFactory(
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         if (UsesPostgres)
         {
             var connection = new NpgsqlConnectionStringBuilder(Postgres) { Database = _postgresDatabase, Pooling = false };
@@ -46,7 +51,7 @@ public sealed class ApiFactory(
             builder.UseSetting("Database:Provider", "Sqlite");
         }
         builder.UseSetting("Demo:Now", "2026-11-17T09:40:00");
-        builder.UseSetting("Demo:AllowReset", "true");
+        if (allowReset is { } allow) builder.UseSetting("Demo:AllowReset", allow ? "true" : "false");
         // Extra settings and service overrides for one test class (sign-in mode).
         foreach (var (key, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(key, value);
         if (services is not null) builder.ConfigureTestServices(services);

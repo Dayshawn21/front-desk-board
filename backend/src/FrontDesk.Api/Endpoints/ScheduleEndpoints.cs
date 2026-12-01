@@ -58,10 +58,16 @@ public static class ScheduleEndpoints
         });
 
         // The board's "Reset demo data": puts the seed back for everyone.
-        // Only on a demo deployment (Demo:AllowReset); a 404 anywhere else.
+        // Wipes every practice's data back to the seed, so it's off unless
+        // Demo:AllowReset turns it on: on in Development (local runs) and the
+        // tests, off in appsettings.json, so off in Production (AWS) unless
+        // a demo deployment asks for it (deploy.ps1 -AllowReset).
         api.MapPost("/demo/reset", (IConfiguration config, FrontDeskDb db) =>
         {
-            if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+            if (!config.GetValue("Demo:AllowReset", false))
+            {
+                return Problem(StatusCodes.Status404NotFound, "Resetting the demo data is turned off on this server.");
+            }
             Seed.Reset(db);
             return Results.NoContent();
         });
