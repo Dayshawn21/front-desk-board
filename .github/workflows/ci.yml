@@ -70,6 +70,25 @@ jobs:
         env:
           FRONTDESK_TEST_POSTGRES: Host=localhost;Port=5432;Username=frontdesk;Password=frontdesk-ci-only;Database=frontdesk
 
+  # The AWS deploy scripts in backend/deploy/, against a fake AWS CLI (never
+  # real AWS). Windows PowerShell 5.1, the shell they're written for, since
+  # most of their bugs have been 5.1 quirks.
+  deploy-scripts:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Pester
+        run: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Deploy script tests
+        run: |
+          Import-Module Pester -RequiredVersion 6.2.0
+          Invoke-Pester -Path backend/deploy/tests -CI -Output Detailed
+
   e2e:
     runs-on: ubuntu-latest
     steps:
