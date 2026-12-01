@@ -81,4 +81,15 @@ public static class Http
 
     public static Task<HttpResponseMessage> Patch(this HttpClient client, string url, object body) =>
         client.PatchAsJsonAsync(url, body);
+
+    // For the race tests: a 500 means an exception got away, which is never
+    // an acceptable answer. Fail with what the server said (in the Testing
+    // environment its problem details carry the exception).
+    public static async Task AssertNoServerErrors(IEnumerable<HttpResponseMessage> responses)
+    {
+        foreach (var response in responses.Where(r => (int)r.StatusCode >= 500))
+        {
+            Assert.Fail($"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        }
+    }
 }

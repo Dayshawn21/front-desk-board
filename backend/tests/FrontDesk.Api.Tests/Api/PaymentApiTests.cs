@@ -136,6 +136,7 @@ public sealed class PaymentApiTests : IDisposable
         // may succeed; the others get 409 (or 400 once the balance is zero).
         var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Pay("a-01", AnaShare)));
 
+        await Http.AssertNoServerErrors(attempts);
         Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Created);
         Assert.All(attempts.Where(r => r.StatusCode != HttpStatusCode.Created),
             r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Conflict, HttpStatusCode.BadRequest }));

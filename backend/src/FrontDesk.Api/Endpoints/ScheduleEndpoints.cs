@@ -184,11 +184,23 @@ public static class ScheduleEndpoints
             if (result is IStatusCodeHttpResult { StatusCode: >= 200 and < 300 }) await tx.CommitAsync();
             return result;
         }
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when (IsDatabaseRefusal(ex))
         {
             db.ChangeTracker.Clear();
             return onConflict is null ? Problem(StatusCodes.Status409Conflict, conflictMessage) : await onConflict();
         }
+    }
+
+    // The database refused the write. It can arrive wrapped: Npgsql's default
+    // execution strategy counts a serialization failure as "transient" and
+    // rethrows it inside an InvalidOperationException, so look down the chain.
+    private static bool IsDatabaseRefusal(Exception ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is DbUpdateException or DbException) return true;
+        }
+        return false;
     }
 
     // Undo for a payment: marks it voided (the record stays) and unticks

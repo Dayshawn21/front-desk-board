@@ -104,6 +104,7 @@ public sealed class ReviewFindingsTests : IDisposable
                 Move("a-04", "maple-c3", "15:00", version: 1),
                 Move("a-08", "maple-c3", "15:00", version: 1));
 
+            await Http.AssertNoServerErrors(results);
             Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
             Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         }
@@ -124,6 +125,7 @@ public sealed class ReviewFindingsTests : IDisposable
                 _desk.Patch($"{Maple}/appointments/a-04", new { status = "scheduled", version = 2 }),
                 Move("a-12", "maple-c1", "11:15", version: 1));
 
+            await Http.AssertNoServerErrors(results);
             Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
             Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         }

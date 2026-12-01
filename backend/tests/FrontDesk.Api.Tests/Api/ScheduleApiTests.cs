@@ -213,6 +213,7 @@ public sealed class ScheduleApiTests : IDisposable
         var attempts = await Task.WhenAll(Enumerable.Range(0, 10)
             .Select(_ => desk.PostAsJsonAsync($"{Maple}/appointments", Booking("maple-c1", "15:00", "15:30"))));
 
+        await Http.AssertNoServerErrors(attempts);
         Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Created);
         Assert.All(attempts.Where(r => r.StatusCode != HttpStatusCode.Created),
             r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
