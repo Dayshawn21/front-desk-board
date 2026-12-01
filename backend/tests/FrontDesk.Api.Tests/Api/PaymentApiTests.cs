@@ -148,7 +148,7 @@ public sealed class PaymentApiTests : IDisposable
     public async Task Reset_puts_the_seed_back()
     {
         await Pay("a-01", 5_000);
-        await _desk.PatchAsJsonAsync($"{Maple}/appointments/a-03", new { status = "arrived" });
+        await _desk.PatchAsJsonAsync($"{Maple}/appointments/a-03", new { status = "arrived", version = 1 });
 
         Assert.Equal(HttpStatusCode.NoContent, (await _desk.PostAsync("/api/demo/reset", null)).StatusCode);
 

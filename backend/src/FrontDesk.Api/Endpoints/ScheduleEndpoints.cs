@@ -165,12 +165,17 @@ public static class ScheduleEndpoints
     private const string PaymentConflict =
         "Another payment for this visit was saved at the same moment, so this one wasn't. Check the balance, then try again.";
 
-    // Runs work in a serializable transaction: it commits only if no other
-    // transaction changed what it read. When the database refuses (Postgres
-    // reports a serialization failure; SQLite takes the write lock up front
-    // and fails if it can't get it), nothing is saved and the caller gets a
-    // 409 with conflictMessage. A result other than 2xx rolls back.
-    private static async Task<IResult> Serializable(FrontDeskDb db, string conflictMessage, Func<Task<IResult>> work)
+    // The one way every write that checks before it saves (booking, moving,
+    // restoring a cancelled visit, status and notes, payments) runs: the
+    // check and the write in one serializable transaction, which commits
+    // only if no other transaction changed what it read. When the database
+    // refuses (Postgres reports a serialization failure; SQLite takes the
+    // write lock up front, so a second writer waits or fails; the Version
+    // concurrency token catches a stale row), nothing is saved and the caller
+    // gets onConflict's answer, or a 409 with conflictMessage. A result other
+    // than 2xx rolls back.
+    private static async Task<IResult> Serializable(
+        FrontDeskDb db, string conflictMessage, Func<Task<IResult>> work, Func<Task<IResult>>? onConflict = null)
     {
         try
         {
@@ -182,7 +187,7 @@ public static class ScheduleEndpoints
         catch (Exception ex) when (ex is DbUpdateException or DbException)
         {
             db.ChangeTracker.Clear();
-            return Problem(StatusCodes.Status409Conflict, conflictMessage);
+            return onConflict is null ? Problem(StatusCodes.Status409Conflict, conflictMessage) : await onConflict();
         }
     }
 
@@ -235,16 +240,15 @@ public static class ScheduleEndpoints
             return Problem(StatusCodes.Status400BadRequest, "That time is outside opening hours.");
         }
 
-        // The check and the insert run in one serializable transaction, so two
-        // people booking the same slot at once can't both succeed: the database
-        // refuses one, and it gets the same 409 as a slot that was already taken.
-        try
+        // Booking, moving and restoring all check the chair and then write, so
+        // all three run the check and the write in one serializable transaction
+        // (see Serializable): two desks can't both take the same slot.
+        var taken = $"That time was just booked in {chair.Name}. Pick another time.";
+        return await Serializable(db, taken, async () =>
         {
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
             if (await SlotTaken(db, practiceId, input.ChairId, input.Start, input.End, exceptId: null))
             {
-                return Problem(StatusCodes.Status409Conflict, $"That time was just booked in {chair.Name}. Pick another time.");
+                return Problem(StatusCodes.Status409Conflict, taken);
             }
 
             var appointment = new Appointment
@@ -259,14 +263,8 @@ public static class ScheduleEndpoints
             };
             db.Appointments.Add(appointment);
             await db.SaveChangesAsync();
-            await tx.CommitAsync();
-
             return Results.Created($"/api/practices/{practiceId}/appointments/{appointment.Id}", appointment);
-        }
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
-        {
-            return Problem(StatusCodes.Status409Conflict, $"That time was just booked in {chair.Name}. Pick another time.");
-        }
+        });
     }
 
     private static async Task<IResult> UpdateAppointment(
@@ -275,58 +273,83 @@ public static class ScheduleEndpoints
     {
         var user = CurrentUser.From(principal);
 
-        // Tenant check: a visit in another practice is treated as not found.
-        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
-        if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
-
-        if (patch.Version is { } version && version != appt.Version) return VisitChanged(appt);
-
-        if (patch.Status is { } to && to != appt.Status)
-        {
-            var now = clock.GetLocalNow().DateTime;
-            var needed = Workflow.StatusChange(appt.Status, to, appt.Start, now);
-            if (needed is null)
-            {
-                return Problem(StatusCodes.Status409Conflict, $"A visit that's {Label(appt.Status)} can't be marked {Label(to)}.");
-            }
-            if (!user.Can(needed.Value)) return Forbidden($"mark a visit {Label(to)}");
-
-            // A cancel must say why (for follow-up and reporting).
-            if (to == AppointmentStatus.Cancelled && patch.CancelReason is null)
-            {
-                return Problem(StatusCodes.Status400BadRequest, "Choose a reason to cancel this visit.");
-            }
-
-            // Restoring a cancelled visit: its time may have been booked since.
-            if (appt.Status == AppointmentStatus.Cancelled &&
-                await SlotTaken(db, practiceId, appt.ChairId, appt.Start, appt.End, appt.Id))
-            {
-                var chair = await db.Chairs.FindAsync(appt.ChairId);
-                return Problem(StatusCodes.Status409Conflict,
-                    $"That time is already booked in {chair?.Name ?? "this chair"}, so the visit can't be restored.");
-            }
-        }
-
+        // Status, notes and the cancel reason overwrite, so they must say which
+        // version they're based on: without it, nothing stops a save from an
+        // old screen wiping out someone else's change. Checklist ticks merge
+        // box by box, so they need none.
+        var overwrites = patch.Status is not null || patch.Notes is not null || patch.CancelReason is not null;
+        if (overwrites && patch.Version is null) return VersionRequired();
         if (patch.Checklist is not null && !user.Can(Permission.EditChecklist)) return Forbidden("edit the check-in checklist");
 
-        // Apply. Fields that overwrite bump the version; checklist ticks merge.
-        var overwrites = patch.Status is not null || patch.Notes is not null || patch.CancelReason is not null;
-        if (patch.Status is { } status)
+        return await Serializable(db, ScheduleConflict, async () =>
         {
-            appt.Status = status;
-            appt.CancelReason = status == AppointmentStatus.Cancelled ? patch.CancelReason : null;
-        }
-        if (patch.Notes is { } notes) appt.Notes = notes;
-        if (patch.Checklist is { } c)
-        {
-            appt.Checklist.InsuranceVerified = c.InsuranceVerified ?? appt.Checklist.InsuranceVerified;
-            appt.Checklist.FormsComplete = c.FormsComplete ?? appt.Checklist.FormsComplete;
-            appt.Checklist.MedicalHistoryReviewed = c.MedicalHistoryReviewed ?? appt.Checklist.MedicalHistoryReviewed;
-            appt.Checklist.CopayCollected = c.CopayCollected ?? appt.Checklist.CopayCollected;
-        }
-        if (overwrites) appt.Version += 1;
+            // Tenant check: a visit in another practice is treated as not found.
+            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
+            if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
+            if (patch.Version is { } version && version != appt.Version) return VisitChanged(appt);
 
-        return await SaveOrConflict(db, appt);
+            var status = patch.Status ?? appt.Status;
+            if (status != appt.Status)
+            {
+                var now = clock.GetLocalNow().DateTime;
+                var needed = Workflow.StatusChange(appt.Status, status, appt.Start, now);
+                if (needed is null)
+                {
+                    return Problem(StatusCodes.Status409Conflict, $"A visit that's {Label(appt.Status)} can't be marked {Label(status)}.");
+                }
+                if (!user.Can(needed.Value)) return Forbidden($"mark a visit {Label(status)}");
+
+                // Restoring a cancelled visit: its time may have been booked since.
+                if (appt.Status == AppointmentStatus.Cancelled &&
+                    await SlotTaken(db, practiceId, appt.ChairId, appt.Start, appt.End, appt.Id))
+                {
+                    var chair = await db.Chairs.FindAsync(appt.ChairId);
+                    return Problem(StatusCodes.Status409Conflict,
+                        $"That time is already booked in {chair?.Name ?? "this chair"}, so the visit can't be restored.");
+                }
+            }
+
+            // The cancel reason belongs to a cancelled visit only. Cancelling
+            // must say why; a visit that's already cancelled keeps its reason
+            // unless a new one is sent (correcting it needs the cancel permission).
+            var cancelReason = appt.CancelReason;
+            if (status == AppointmentStatus.Cancelled)
+            {
+                if (patch.CancelReason is { } reason)
+                {
+                    if (appt.Status == AppointmentStatus.Cancelled && !user.Can(Permission.Cancel))
+                    {
+                        return Forbidden("change why a visit was cancelled");
+                    }
+                    cancelReason = reason;
+                }
+                if (cancelReason is null) return Problem(StatusCodes.Status400BadRequest, "Choose a reason to cancel this visit.");
+            }
+            else
+            {
+                if (patch.CancelReason is not null)
+                {
+                    return Problem(StatusCodes.Status400BadRequest, "Only a cancelled visit has a cancel reason.");
+                }
+                cancelReason = null;
+            }
+
+            // Apply. Fields that overwrite bump the version; checklist ticks merge.
+            appt.Status = status;
+            appt.CancelReason = cancelReason;
+            if (patch.Notes is { } notes) appt.Notes = notes;
+            if (patch.Checklist is { } c)
+            {
+                appt.Checklist.InsuranceVerified = c.InsuranceVerified ?? appt.Checklist.InsuranceVerified;
+                appt.Checklist.FormsComplete = c.FormsComplete ?? appt.Checklist.FormsComplete;
+                appt.Checklist.MedicalHistoryReviewed = c.MedicalHistoryReviewed ?? appt.Checklist.MedicalHistoryReviewed;
+                appt.Checklist.CopayCollected = c.CopayCollected ?? appt.Checklist.CopayCollected;
+            }
+            if (overwrites) appt.Version += 1;
+
+            await db.SaveChangesAsync();
+            return Results.Ok(appt);
+        }, onConflict: () => CurrentVisit(db, practiceId, appointmentId));
     }
 
     private static async Task<IResult> MoveAppointment(
@@ -335,39 +358,59 @@ public static class ScheduleEndpoints
         var user = CurrentUser.From(principal);
         if (!user.Can(Permission.Move)) return Forbidden("move visits");
         if (!IsWallClock(to.Start)) return WallClockProblem();
+        if (to.Version is null) return VersionRequired(); // a move overwrites chair and time
 
-        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
-        if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
-        if (to.Version is { } version && version != appt.Version) return VisitChanged(appt);
-
-        var chair = await db.Chairs.FirstOrDefaultAsync(c => c.Id == to.ChairId && c.PracticeId == practiceId);
-        if (chair is null) return Problem(StatusCodes.Status404NotFound, "Chair not found in this practice.");
-        if (appt.Status is not (AppointmentStatus.Scheduled or AppointmentStatus.Confirmed))
+        return await Serializable(db, ScheduleConflict, async () =>
         {
-            return Problem(StatusCodes.Status409Conflict, "Only a visit that hasn't checked in can be moved.");
-        }
-        if (to.Start.Date != appt.Start.Date)
-        {
-            return Problem(StatusCodes.Status400BadRequest, "A visit can only move within the same day.");
-        }
+            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
+            if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
+            if (to.Version != appt.Version) return VisitChanged(appt);
 
-        var practice = (await db.Practices.FindAsync(practiceId))!;
-        var end = to.Start + (appt.End - appt.Start); // the visit keeps its length
-        if (!WithinHours(practice, to.Start, end))
-        {
-            return Problem(StatusCodes.Status400BadRequest, "That time is outside opening hours.");
-        }
+            var chair = await db.Chairs.FirstOrDefaultAsync(c => c.Id == to.ChairId && c.PracticeId == practiceId);
+            if (chair is null) return Problem(StatusCodes.Status404NotFound, "Chair not found in this practice.");
+            if (appt.Status is not (AppointmentStatus.Scheduled or AppointmentStatus.Confirmed))
+            {
+                return Problem(StatusCodes.Status409Conflict, "Only a visit that hasn't checked in can be moved.");
+            }
+            if (to.Start.Date != appt.Start.Date)
+            {
+                return Problem(StatusCodes.Status400BadRequest, "A visit can only move within the same day.");
+            }
 
-        if (!to.Restore && await SlotTaken(db, practiceId, to.ChairId, to.Start, end, appt.Id))
-        {
-            return Problem(StatusCodes.Status409Conflict, $"That time was just booked in {chair.Name}. Pick another time.");
-        }
+            var practice = (await db.Practices.FindAsync(practiceId))!;
+            var end = to.Start + (appt.End - appt.Start); // the visit keeps its length
+            if (!WithinHours(practice, to.Start, end))
+            {
+                return Problem(StatusCodes.Status400BadRequest, "That time is outside opening hours.");
+            }
 
-        appt.ChairId = to.ChairId;
-        appt.Start = to.Start;
-        appt.End = end;
-        appt.Version += 1;
-        return await SaveOrConflict(db, appt);
+            if (!to.Restore && await SlotTaken(db, practiceId, to.ChairId, to.Start, end, appt.Id))
+            {
+                return Problem(StatusCodes.Status409Conflict, $"That time was just booked in {chair.Name}. Pick another time.");
+            }
+
+            appt.ChairId = to.ChairId;
+            appt.Start = to.Start;
+            appt.End = end;
+            appt.Version += 1;
+            await db.SaveChangesAsync();
+            return Results.Ok(appt);
+        });
+    }
+
+    private const string ScheduleConflict =
+        "Someone else changed the schedule at the same moment, so this wasn't saved. Check the board, then try again.";
+
+    private static IResult VersionRequired() => Problem(StatusCodes.Status400BadRequest,
+        "Send the visit's version with this change, so it can't overwrite someone else's.");
+
+    // After a refused save of a visit: answer like a stale version, with the
+    // visit as it is now, so the screen can show what changed.
+    private static async Task<IResult> CurrentVisit(FrontDeskDb db, string practiceId, string appointmentId)
+    {
+        var current = await db.Appointments.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
+        return current is null ? Problem(StatusCodes.Status409Conflict, ScheduleConflict) : VisitChanged(current);
     }
 
     // ── Helpers ──
@@ -394,21 +437,6 @@ public static class ScheduleEndpoints
 
     private static IResult WallClockProblem() => Problem(StatusCodes.Status400BadRequest,
         "Send times as practice local time with no time zone, like 2026-11-17T09:00:00.");
-
-    private static async Task<IResult> SaveOrConflict(FrontDeskDb db, Appointment appt)
-    {
-        try
-        {
-            await db.SaveChangesAsync();
-            return Results.Ok(appt);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // Someone saved between our read and our write.
-            var current = await db.Appointments.AsNoTracking().FirstAsync(a => a.Id == appt.Id);
-            return VisitChanged(current);
-        }
-    }
 
     // Like the mock's VisitChangedError: nothing was saved, and the response
     // carries the visit as it is now so the screen can show the other change.

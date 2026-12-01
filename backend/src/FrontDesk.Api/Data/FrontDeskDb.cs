@@ -62,6 +62,17 @@ public class FrontDeskDb(DbContextOptions<FrontDeskDb> options) : DbContext(opti
             // The day's schedule is read by practice and date.
             e.HasIndex(a => new { a.PracticeId, a.Start });
 
+            // Visit times are practice wall-clock times with no zone
+            // (DateTimeKind.Unspecified). Npgsql maps DateTime to
+            // "timestamp with time zone" by default and refuses those, so on
+            // PostgreSQL they're stored as "timestamp without time zone".
+            // (SQLite stores both as text either way.)
+            if (Database.IsNpgsql())
+            {
+                e.Property(a => a.Start).HasColumnType("timestamp without time zone");
+                e.Property(a => a.End).HasColumnType("timestamp without time zone");
+            }
+
             // Enums are stored as their names, so the table is readable.
             e.Property(a => a.Type).HasConversion<string>().HasMaxLength(20);
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
