@@ -65,6 +65,75 @@ public class Patient
     public required string LastName { get; set; }
     public required string Phone { get; set; } // fake 555-01xx numbers only
     public string? InsuranceProvider { get; set; } // null = self-pay
+    public InsuranceCoverage? Insurance { get; set; } // the plan's made-up terms; null = self-pay
+}
+
+// ── Billing (all made up: no real fee schedules, plans or procedure codes) ──
+
+// Plans pay a different share for each kind of work.
+public enum FeeCategory
+{
+    Preventive,
+    Basic,
+    Major,
+}
+
+// One line of a practice's fee list. Money is always integer cents.
+public class Fee
+{
+    public required string Id { get; init; }
+    public required string PracticeId { get; init; }
+    public required string Procedure { get; init; } // made-up key, e.g. "routine-cleaning"
+    public required string Name { get; set; } // plain-language name, never a CDT code
+    public required FeeCategory Category { get; set; }
+    public required int Cents { get; set; }
+}
+
+// What share a plan pays per category (0-100), as { preventive, basic, major }.
+public class CoveragePercent
+{
+    public int Preventive { get; set; }
+    public int Basic { get; set; }
+    public int Major { get; set; }
+
+    public int For(FeeCategory category) => category switch
+    {
+        FeeCategory.Preventive => Preventive,
+        FeeCategory.Basic => Basic,
+        _ => Major,
+    };
+}
+
+// A patient's fake dental plan, and how much of this year's maximum is left.
+public class InsuranceCoverage
+{
+    public CoveragePercent Percent { get; set; } = new();
+    public int AnnualMaxCents { get; set; }
+    public int RemainingCents { get; set; }
+}
+
+public enum PaymentMethod
+{
+    Card,
+    Cash,
+    Other,
+}
+
+// A payment recorded at checkout. Pretend only: no card is charged.
+// Undo marks it voided rather than deleting it, so the record stays.
+public class Payment
+{
+    public required string Id { get; init; }
+    public required string PracticeId { get; init; }
+    public required string AppointmentId { get; init; }
+    public required int Cents { get; init; }
+    public required PaymentMethod Method { get; init; }
+    public required DateTimeOffset RecordedAt { get; init; }
+    public bool Voided { get; set; }
+
+    // True if this payment is what ticked "Copay collected", so voiding it
+    // unticks the box only then.
+    public bool TickedCopay { get; init; }
 }
 
 public class CheckInChecklist

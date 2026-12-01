@@ -18,6 +18,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:FrontDesk", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("Demo:Now", "2026-11-17T09:40:00");
+        builder.UseSetting("Demo:AllowReset", "true");
     }
 
     // A client signed in as one of the demo staff (u-rosa front desk,

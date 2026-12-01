@@ -1,4 +1,5 @@
 using FrontDesk.Api.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace FrontDesk.Api.Data;
 
@@ -19,6 +20,22 @@ public static class Seed
         new("u-theo", "Theo Grant", "Office Manager", Role.OfficeManager, "maple"),
     ];
 
+    // Puts the seed back: every row goes, then the seed is loaded again.
+    // For the board's "Reset demo data" (only when Demo:AllowReset is on).
+    public static void Reset(FrontDeskDb db)
+    {
+        using var tx = db.Database.BeginTransaction();
+        db.Payments.ExecuteDelete();
+        db.Appointments.ExecuteDelete();
+        db.Fees.ExecuteDelete();
+        db.Patients.ExecuteDelete();
+        db.Chairs.ExecuteDelete();
+        db.Practices.ExecuteDelete();
+        db.ChangeTracker.Clear();
+        Apply(db);
+        tx.Commit();
+    }
+
     public static void Apply(FrontDeskDb db)
     {
         if (db.Practices.Any()) return;
@@ -34,8 +51,48 @@ public static class Seed
             Chair("river-c1", "riverbend", "Chair 1", "Dr. Haddad"),
             Chair("river-c2", "riverbend", "Chair 2", "Hygienist Moreau"));
 
+        // Each practice's fee list: made-up names and prices, no real codes.
+        (string Procedure, string Name, FeeCategory Category, int Maple, int Riverbend)[] feeList =
+        [
+            ("routine-cleaning", "Routine cleaning", FeeCategory.Preventive, 11_000, 9_500),
+            ("periodic-exam", "Periodic exam", FeeCategory.Preventive, 6_500, 6_000),
+            ("bitewing-xrays", "Bitewing X-rays", FeeCategory.Preventive, 7_500, 7_000),
+            ("comprehensive-exam", "New patient exam", FeeCategory.Preventive, 12_000, 11_000),
+            ("full-mouth-xrays", "Full set of X-rays", FeeCategory.Preventive, 15_000, 14_000),
+            ("treatment-consult", "Treatment consult", FeeCategory.Preventive, 8_000, 7_500),
+            ("limited-exam", "Problem-focused exam", FeeCategory.Preventive, 7_500, 7_000),
+            ("single-xray", "Single X-ray", FeeCategory.Preventive, 3_500, 3_000),
+            ("tooth-colored-filling", "Tooth-colored filling", FeeCategory.Basic, 19_500, 18_000),
+            ("pain-relief-visit", "Pain relief treatment", FeeCategory.Basic, 15_000, 14_000),
+            ("porcelain-crown", "Porcelain crown", FeeCategory.Major, 120_000, 110_000),
+            ("core-buildup", "Core build-up", FeeCategory.Major, 30_000, 28_000),
+        ];
+        foreach (var f in feeList)
+        {
+            db.Fees.Add(new Fee { Id = $"maple-{f.Procedure}", PracticeId = "maple", Procedure = f.Procedure, Name = f.Name, Category = f.Category, Cents = f.Maple });
+            db.Fees.Add(new Fee { Id = $"riverbend-{f.Procedure}", PracticeId = "riverbend", Procedure = f.Procedure, Name = f.Name, Category = f.Category, Cents = f.Riverbend });
+        }
+
+        // Two fake plans. Each patient on a plan has their own remaining benefit.
+        InsuranceCoverage? Plan(string? provider, int? remainingCents) => provider switch
+        {
+            "Acme Dental PPO" => new()
+            {
+                Percent = new() { Preventive = 100, Basic = 80, Major = 50 },
+                AnnualMaxCents = 150_000,
+                RemainingCents = remainingCents ?? 150_000,
+            },
+            "Bluebird Dental" => new()
+            {
+                Percent = new() { Preventive = 100, Basic = 70, Major = 50 },
+                AnnualMaxCents = 100_000,
+                RemainingCents = remainingCents ?? 100_000,
+            },
+            _ => null,
+        };
+
         var phone = 0;
-        Patient P(string id, string practiceId, string first, string last, string? insurance) => new()
+        Patient P(string id, string practiceId, string first, string last, string? insurance, int? remainingCents = null) => new()
         {
             Id = id,
             PracticeId = practiceId,
@@ -43,11 +100,14 @@ public static class Seed
             LastName = last,
             Phone = $"555-01{++phone:D2}",
             InsuranceProvider = insurance,
+            Insurance = Plan(insurance, remainingCents),
         };
 
         db.Patients.AddRange(
-            P("p-ana", "maple", "Ana", "Diaz", "Bluebird Dental"),
-            P("p-marcus", "maple", "Marcus", "Bell", "Acme Dental PPO"),
+            // Ana has only $60 of this year's benefit left, so she owes most
+            // of today's cleaning (the annual maximum at work).
+            P("p-ana", "maple", "Ana", "Diaz", "Bluebird Dental", 6_000),
+            P("p-marcus", "maple", "Marcus", "Bell", "Acme Dental PPO", 30_000),
             P("p-grace", "maple", "Grace", "Liu", "Acme Dental PPO"),
             P("p-owen", "maple", "Owen", "Hart", null),
             P("p-priya", "maple", "Priya", "Shah", "Bluebird Dental"),
@@ -59,7 +119,7 @@ public static class Seed
             P("p-ravi", "maple", "Ravi", "Menon", "Bluebird Dental"),
             P("p-jade", "maple", "Jade", "Ellis", "Acme Dental PPO"),
             P("p-elena", "maple", "Elena", "Park", "Bluebird Dental"),
-            P("p-dev", "maple", "Dev", "Coleman", "Acme Dental PPO"),
+            P("p-dev", "maple", "Dev", "Coleman", "Acme Dental PPO", 0), // maximum reached
             P("p-marta", "maple", "Marta", "Silva", null),
             P("p-hana", "riverbend", "Hana", "Sato", "Bluebird Dental"),
             P("p-luis", "riverbend", "Luis", "Moreno", "Acme Dental PPO"),

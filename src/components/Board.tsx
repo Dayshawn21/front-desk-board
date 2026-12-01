@@ -154,8 +154,14 @@ export function Board({ theme, onThemeChange }: BoardProps) {
     moves.clear()
     update.reset()
     move.reset()
-    resetDemoData()
-    setNotice({ key: nextToastKey(), text: 'Demo data reset' })
+    resetDemoData().then(
+      () => setNotice({ key: nextToastKey(), text: 'Demo data reset' }),
+      (error: unknown) =>
+        setNotice({
+          key: nextToastKey(),
+          text: `Demo data wasn't reset: ${error instanceof Error ? error.message : 'try again.'}`,
+        }),
+    )
   }
 
   // Same as the sign-in page: after the page swaps, focus starts at its heading.

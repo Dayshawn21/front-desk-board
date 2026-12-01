@@ -9,9 +9,26 @@ public class FrontDeskDb(DbContextOptions<FrontDeskDb> options) : DbContext(opti
     public DbSet<Chair> Chairs => Set<Chair>();
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<Fee> Fees => Set<Fee>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<Fee>(e =>
+        {
+            e.HasOne<Practice>().WithMany().HasForeignKey(f => f.PracticeId);
+            e.HasIndex(f => f.PracticeId);
+            e.Property(f => f.Category).HasConversion<string>().HasMaxLength(20);
+        });
+
+        model.Entity<Payment>(e =>
+        {
+            e.HasOne<Practice>().WithMany().HasForeignKey(p => p.PracticeId);
+            e.HasOne<Appointment>().WithMany().HasForeignKey(p => p.AppointmentId);
+            e.HasIndex(p => p.AppointmentId);
+            e.Property(p => p.Method).HasConversion<string>().HasMaxLength(10);
+        });
+
         model.Entity<Practice>(e =>
         {
             e.Property(p => p.Name).HasMaxLength(200);
@@ -27,6 +44,13 @@ public class FrontDeskDb(DbContextOptions<FrontDeskDb> options) : DbContext(opti
         {
             e.HasOne<Practice>().WithMany().HasForeignKey(p => p.PracticeId);
             e.HasIndex(p => p.PracticeId);
+
+            // The plan's terms are one JSON column (jsonb in Postgres); null = self-pay.
+            e.OwnsOne(p => p.Insurance, i =>
+            {
+                i.ToJson();
+                i.OwnsOne(c => c.Percent);
+            });
         });
 
         model.Entity<Appointment>(e =>
