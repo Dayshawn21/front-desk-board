@@ -5,6 +5,7 @@
 #   cd backend
 #   ./deploy/deploy.ps1                # demo sign-in (the X-Demo-User header)
 #   ./deploy/deploy.ps1 -Auth Cognito  # real sign-in: Amazon Cognito tokens
+#   ./deploy/deploy.ps1 -AllowReset    # a demo: let the board's "Reset demo data" wipe it
 #
 # Needs the AWS CLI signed in (`aws login`) and the .NET 10 SDK. No Docker:
 # the SDK builds the image and pushes it to Amazon ECR itself.
@@ -13,7 +14,9 @@
 param(
     [string]$Region = 'us-east-2',
     [ValidateSet('Demo', 'Cognito')]
-    [string]$Auth = 'Demo'
+    [string]$Auth = 'Demo',
+    # "Reset demo data" wipes every practice back to the seed: off unless asked for.
+    [switch]$AllowReset
 )
 
 . "$PSScriptRoot/common.ps1"
@@ -137,6 +140,7 @@ $environment = @(
     @{ name = 'Database__Provider'; value = 'Postgres' }
     @{ name = 'ConnectionStrings__FrontDesk'; value = "Host=$dbHost;Port=5432;Database=frontdesk;Username=frontdesk;SSL Mode=Require" }
     @{ name = 'Auth__Mode'; value = $Auth }
+    @{ name = 'Demo__AllowReset'; value = $(if ($AllowReset) { 'true' } else { 'false' }) }
 )
 if ($Auth -eq 'Cognito') {
     $pool = Get-StaffUserPool
@@ -199,7 +203,7 @@ if (-not $serviceArn) {
         --query service.serviceArn --output text
 }
 else {
-    Write-Step "Updating $ServiceName to $tag (sign-in: $Auth)"
+    Write-Step "Updating $ServiceName to $tag (sign-in: $Auth, reset: $(if ($AllowReset) { 'on' } else { 'off' }))"
     Aws ecs update-express-gateway-service --service-arn $serviceArn --primary-container "file://$container" | Out-Null
 }
 
