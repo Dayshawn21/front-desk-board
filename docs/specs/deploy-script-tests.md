@@ -36,6 +36,11 @@ AWS itself, or `dotnet publish` (it's mocked).
    only when the exact name exists. (The #20 bugs.) _Test: `Teardown.Tests.ps1` › "deletes only the service's exact log groups"_
 9. teardown stops before deleting anything if the task definition lookup fails.
    _Test: › "stops if it can't read the log groups"_
+   It reads the task definitions from the service and from each deployment: after
+   a forced new deployment the service's own one came back empty. If neither names
+   one, it stops before deleting anything.
+   _Tests: › "finds the log groups when only the deployment names the task definition",
+   › "stops if the service names no task definition at all"_
 10. teardown ends with exit code 0 after a clean run, even though its last security
     group check "failed" on purpose. _Test: › "exits 0 after a clean teardown"_
 11. teardown without `-Yes` deletes nothing unless the answer is `delete`.
