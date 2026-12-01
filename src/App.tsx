@@ -22,7 +22,7 @@ import { useAuth } from './session/SessionContext'
 // A crash anywhere in the board shows a recoverable message (and is logged)
 // instead of a blank page.
 function App() {
-  const { user, signOut } = useAuth()
+  const { user, restoring, signOut } = useAuth()
   // Here, not in the menu, so "System" keeps following the device even on
   // the sign-in page.
   const [theme, setTheme] = useTheme()
@@ -97,6 +97,18 @@ function App() {
           visitId={route.visitId}
         />
       </ErrorBoundary>
+    )
+  }
+
+  // Cognito: picking up the sign-in from an earlier visit (a moment).
+  if (restoring) {
+    return (
+      <p
+        role="status"
+        className="grid min-h-screen place-items-center bg-slate-50 text-slate-600"
+      >
+        Signing in…
+      </p>
     )
   }
 

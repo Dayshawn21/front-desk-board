@@ -51,3 +51,8 @@ export const {
 
 // Who the server should act for. The mock has no sign-in, so it ignores this.
 export const setApiUser = server.setApiUser
+
+// Cognito sign-in (src/session/cognito.ts): the access token for each
+// request, and who the API says the signed-in person is. Server only.
+export const setApiTokenSource = server.setApiTokenSource
+export const fetchMe = server.fetchMe

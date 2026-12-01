@@ -36,6 +36,27 @@ when the tab gets focus), since the server can't push yet.
 The patient pages (`/book`, `/patient`, `/check-in`) still use the mock in
 both modes, so a visit a patient books there won't reach the API.
 
+### Real sign-in from the board
+
+With the API in Cognito mode (`deploy.ps1 -Auth Cognito`, which prints the
+pool and client ids), give the React app the same pool, in `.env.local`:
+
+```sh
+VITE_API_URL=https://<the service URL>
+VITE_COGNITO_USER_POOL_ID=us-east-2_…
+VITE_COGNITO_CLIENT_ID=…
+```
+
+The sign-in page then asks for an email and password instead of listing the
+demo users. It handles the first sign-in (the temporary password from the
+invitation email, then a new one) and "Forgot password?" (a code by email).
+Each request sends the Cognito access token, which Amplify refreshes; the
+board learns the person's role and practice from `GET /api/me`. Someone with no
+role or practice group is told so and signed out. A reload keeps you signed
+in until the refresh token runs out (12 hours). Amplify is loaded only in this
+mode, so the demo build doesn't download it. The code is
+`src/session/cognito.ts` and `src/components/CognitoSignIn.tsx`.
+
 ## Run the API on its own
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). No database
@@ -221,8 +242,9 @@ demoing it.
 **Deployed with the demo header, it's not secured:** anyone with the URL can
 change the fake data or reset it. Before anything real:
 
-1. **The React app signs in with Cognito** (Amplify Auth or the Cognito
-   hosted pages) and sends the access token, then deploy with `-Auth Cognito`.
+1. **Deploy with `-Auth Cognito`**, invite staff with `add-staff.ps1`, and
+   build the React app with the Cognito settings (see
+   [Real sign-in from the board](#real-sign-in-from-the-board)).
 2. **`Demo:AllowReset` off**, and EF Core migrations in place of
    `EnsureCreated` (see below).
 3. **The React app: S3 + CloudFront or Amplify.** Build it with
