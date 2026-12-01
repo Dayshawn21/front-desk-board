@@ -3,7 +3,7 @@ import type { MyVisit } from '../../api/patientPortal'
 import { ApiError } from '../../api/schedule'
 import { DEMO_DAY_LABEL } from '../../config'
 import { useBookMyVisit, useOpenTimes } from '../../hooks/usePatientSession'
-import { usePractices } from '../../hooks/useSchedule'
+import { usePatientPractices } from '../../hooks/useSchedule'
 import {
   PATIENT_VISITS,
   patientVisitLabel,
@@ -25,7 +25,7 @@ const SUBTITLE = 'Online booking'
 // office, and re-checks the time (a 409 if someone else just took it). The
 // new visit is "Scheduled" on the board, in every open tab.
 export function BookVisitPage({ practiceId }: { practiceId: string }) {
-  const practices = usePractices()
+  const practices = usePatientPractices()
 
   if (practices.isPending) {
     return (

@@ -120,41 +120,70 @@ public static class ScheduleEndpoints
     {
         var user = CurrentUser.From(principal);
         if (!user.Can(Permission.RecordPayment)) return Forbidden("take payments");
-
-        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
-        if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
-        if (appt.Status != AppointmentStatus.Completed)
-        {
-            return Problem(StatusCodes.Status409Conflict, "Check the patient out before taking payment.");
-        }
         if (!Enum.IsDefined(input.Method)) return Problem(StatusCodes.Status400BadRequest, "Choose card, cash or other.");
         if (input.Cents <= 0) return Problem(StatusCodes.Status400BadRequest, "Enter an amount more than $0.00.");
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appt.PatientId && p.PracticeId == practiceId);
-        var fees = await db.Fees.AsNoTracking().Where(f => f.PracticeId == practiceId).ToListAsync();
-        var share = Billing.EstimateVisit(Billing.LineItemsFor(appt.Type, fees), patient?.Insurance).PatientCents;
-        var balance = Billing.BalanceDue(share, await db.Payments.Where(p => p.AppointmentId == appt.Id).ToListAsync());
-        if (balance == 0) return Problem(StatusCodes.Status400BadRequest, "Nothing to collect for this visit.");
-        if (input.Cents > balance)
+        // Reading the balance and adding the payment happen as one step, so
+        // two desks paying at once can't both collect the same balance.
+        return await Serializable(db, PaymentConflict, async () =>
         {
-            return Problem(StatusCodes.Status400BadRequest,
-                $"That's more than the ${(balance / 100m).ToString("N2", CultureInfo.InvariantCulture)} balance.");
-        }
+            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.PracticeId == practiceId);
+            if (appt is null) return Problem(StatusCodes.Status404NotFound, $"Appointment not found: {appointmentId}");
+            if (appt.Status != AppointmentStatus.Completed)
+            {
+                return Problem(StatusCodes.Status409Conflict, "Check the patient out before taking payment.");
+            }
 
-        var payment = new Payment
+            var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appt.PatientId && p.PracticeId == practiceId);
+            var fees = await db.Fees.AsNoTracking().Where(f => f.PracticeId == practiceId).ToListAsync();
+            var share = Billing.EstimateVisit(Billing.LineItemsFor(appt.Type, fees), patient?.Insurance).PatientCents;
+            var balance = Billing.BalanceDue(share, await db.Payments.Where(p => p.AppointmentId == appt.Id).ToListAsync());
+            if (balance == 0) return Problem(StatusCodes.Status400BadRequest, "Nothing to collect for this visit.");
+            if (input.Cents > balance)
+            {
+                return Problem(StatusCodes.Status400BadRequest,
+                    $"That's more than the ${(balance / 100m).ToString("N2", CultureInfo.InvariantCulture)} balance.");
+            }
+
+            var payment = new Payment
+            {
+                Id = $"pay-{Guid.NewGuid():N}"[..16],
+                PracticeId = practiceId,
+                AppointmentId = appt.Id,
+                Cents = input.Cents,
+                Method = input.Method,
+                RecordedAt = DateTimeOffset.UtcNow, // the real time, not the demo clock
+                TickedCopay = !appt.Checklist.CopayCollected,
+            };
+            db.Payments.Add(payment);
+            appt.Checklist.CopayCollected = true;
+            await db.SaveChangesAsync();
+            return Results.Created($"/api/practices/{practiceId}/payments/{payment.Id}", payment);
+        });
+    }
+
+    private const string PaymentConflict =
+        "Another payment for this visit was saved at the same moment, so this one wasn't. Check the balance, then try again.";
+
+    // Runs work in a serializable transaction: it commits only if no other
+    // transaction changed what it read. When the database refuses (Postgres
+    // reports a serialization failure; SQLite takes the write lock up front
+    // and fails if it can't get it), nothing is saved and the caller gets a
+    // 409 with conflictMessage. A result other than 2xx rolls back.
+    private static async Task<IResult> Serializable(FrontDeskDb db, string conflictMessage, Func<Task<IResult>> work)
+    {
+        try
         {
-            Id = $"pay-{Guid.NewGuid():N}"[..16],
-            PracticeId = practiceId,
-            AppointmentId = appt.Id,
-            Cents = input.Cents,
-            Method = input.Method,
-            RecordedAt = DateTimeOffset.UtcNow, // the real time, not the demo clock
-            TickedCopay = !appt.Checklist.CopayCollected,
-        };
-        db.Payments.Add(payment);
-        appt.Checklist.CopayCollected = true;
-        await db.SaveChangesAsync();
-        return Results.Created($"/api/practices/{practiceId}/payments/{payment.Id}", payment);
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var result = await work();
+            if (result is IStatusCodeHttpResult { StatusCode: >= 200 and < 300 }) await tx.CommitAsync();
+            return result;
+        }
+        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        {
+            db.ChangeTracker.Clear();
+            return Problem(StatusCodes.Status409Conflict, conflictMessage);
+        }
     }
 
     // Undo for a payment: marks it voided (the record stays) and unticks
@@ -166,18 +195,23 @@ public static class ScheduleEndpoints
         var user = CurrentUser.From(principal);
         if (!user.Can(Permission.RecordPayment)) return Forbidden("undo payments");
 
-        var payment = await db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId && p.PracticeId == practiceId);
-        if (payment is null) return Problem(StatusCodes.Status404NotFound, $"Payment not found: {paymentId}");
-        if (payment.Voided) return Problem(StatusCodes.Status409Conflict, "That payment was already undone.");
+        // One step, like recording: a void racing another payment for the
+        // visit can't untick "Copay collected" while that payment stands.
+        return await Serializable(db, PaymentConflict, async () =>
+        {
+            var payment = await db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId && p.PracticeId == practiceId);
+            if (payment is null) return Problem(StatusCodes.Status404NotFound, $"Payment not found: {paymentId}");
+            if (payment.Voided) return Problem(StatusCodes.Status409Conflict, "That payment was already undone.");
 
-        payment.Voided = true;
-        var otherPaid = await db.Payments.AnyAsync(p =>
-            p.AppointmentId == payment.AppointmentId && p.Id != payment.Id && !p.Voided);
-        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == payment.AppointmentId && a.PracticeId == practiceId);
-        if (appt is not null && payment.TickedCopay && !otherPaid) appt.Checklist.CopayCollected = false;
+            payment.Voided = true;
+            var otherPaid = await db.Payments.AnyAsync(p =>
+                p.AppointmentId == payment.AppointmentId && p.Id != payment.Id && !p.Voided);
+            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == payment.AppointmentId && a.PracticeId == practiceId);
+            if (appt is not null && payment.TickedCopay && !otherPaid) appt.Checklist.CopayCollected = false;
 
-        await db.SaveChangesAsync();
-        return Results.Ok(payment);
+            await db.SaveChangesAsync();
+            return Results.Ok(payment);
+        });
     }
 
     private static async Task<IResult> CreateAppointment(

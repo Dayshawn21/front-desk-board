@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { MyVisit } from '../../api/patientPortal'
 import { useCheckInMyVisit } from '../../hooks/usePatientSession'
-import { usePractices } from '../../hooks/useSchedule'
+import { usePatientPractices } from '../../hooks/useSchedule'
 import { patientVisitLabel } from '../../lib/patientBooking'
 import { PATIENT_HOME_PATH } from '../../lib/route'
 import { formatTimeRange } from '../../lib/time'
@@ -22,7 +22,7 @@ type CheckInPageProps = { practiceId: string; visitId: string }
 // visit that's in their own account, which the server returns for their
 // session. Anyone else's visit is "not found", even signed in.
 export function CheckInPage({ practiceId, visitId }: CheckInPageProps) {
-  const practices = usePractices()
+  const practices = usePatientPractices()
   const practiceName = practices.data?.find((p) => p.id === practiceId)?.name
 
   return (

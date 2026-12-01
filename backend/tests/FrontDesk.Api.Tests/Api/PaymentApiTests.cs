@@ -130,6 +130,21 @@ public sealed class PaymentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Payments_sent_at_the_same_moment_never_add_up_to_more_than_the_balance()
+    {
+        // Ten desks each try to collect Ana's whole balance at once. Only one
+        // may succeed; the others get 409 (or 400 once the balance is zero).
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Pay("a-01", AnaShare)));
+
+        Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(attempts.Where(r => r.StatusCode != HttpStatusCode.Created),
+            r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Conflict, HttpStatusCode.BadRequest }));
+
+        var (_, payments) = await Ana();
+        Assert.Equal(AnaShare, payments.Where(p => !p.GetProperty("voided").GetBoolean()).Sum(p => p.GetProperty("cents").GetInt32()));
+    }
+
+    [Fact]
     public async Task Reset_puts_the_seed_back()
     {
         await Pay("a-01", 5_000);

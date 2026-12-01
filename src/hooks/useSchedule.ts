@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { parseBookingText } from '../api/assist'
-import type {
-  AppointmentPatch,
-  MoveTo,
-  NewAppointment,
-  NewPayment,
+import {
+  fetchPractices as fetchMockPractices,
+  type AppointmentPatch,
+  type MoveTo,
+  type NewAppointment,
+  type NewPayment,
 } from '../api/schedule'
 // The mock or the C# API, whichever VITE_API_URL picks (see staffApi.ts).
 import {
@@ -25,15 +26,29 @@ export const queryKeys = {
   practices: ['practices'] as const,
   allSchedules: ['schedule'] as const, // every practice and day
   patient: ['patient'] as const, // the patient pages (usePatientSession)
+  patientPractices: ['patient', 'practices'] as const,
   schedule: (practiceId: string, date: string) =>
     ['schedule', practiceId, date] as const,
 }
 
+// The practices the signed-in staff user may open (the board's switcher).
 export function usePractices() {
   return useQuery({
     queryKey: queryKeys.practices,
     queryFn: fetchPractices,
     staleTime: Infinity, // the practice list doesn't change during a session
+  })
+}
+
+// Every practice, for the public patient pages (choose a practice, book,
+// sign up, check in). These need no staff sign-in, so they never call the
+// staff API, which would answer 401; like the rest of the patient side, they
+// use the mock until the API has public patient endpoints.
+export function usePatientPractices() {
+  return useQuery({
+    queryKey: queryKeys.patientPractices,
+    queryFn: fetchMockPractices,
+    staleTime: Infinity,
   })
 }
 

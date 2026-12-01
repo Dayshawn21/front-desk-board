@@ -206,6 +206,19 @@ public sealed class ScheduleApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Bookings_sent_at_the_same_moment_never_double_book_a_chair()
+    {
+        // Ten desks book the same free slot at once: exactly one gets it.
+        var desk = _factory.As(Rosa);
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => desk.PostAsJsonAsync($"{Maple}/appointments", Booking("maple-c1", "15:00", "15:30"))));
+
+        Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(attempts.Where(r => r.StatusCode != HttpStatusCode.Created),
+            r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+    }
+
+    [Fact]
     public async Task Back_to_back_is_not_a_clash()
     {
         // Chair 1: Grace ends at 11:00, Owen starts at 11:15.
