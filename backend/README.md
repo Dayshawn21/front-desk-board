@@ -315,6 +315,74 @@ change the fake data (and reset it, with `-AllowReset`). Before anything real:
    `VITE_API_URL` set to the service URL, and set the API's `Cors:Origins` to
    the site's address.
 
+## Running a demo
+
+Two parts: the **main walkthrough** in Demo mode, where the staff picker
+switches roles in one click with no passwords or email, and an optional
+**technical demo** of real sign-in with Cognito. One deployment runs one
+mode, so don't mix them.
+
+### The day before
+
+- [ ] From `backend/`: `./deploy/deploy.ps1 -AllowReset` (Demo mode, reset
+      on). The first run takes about 15 minutes; it prints the service URL.
+- [ ] Open `<service URL>/health` and wait for it to answer (up to a minute
+      after the deploy).
+- [ ] In `.env.local`, set `VITE_API_URL=https://<service URL>` with **no**
+      `VITE_COGNITO_*` lines, then `npm run dev`. Set the API's `Cors:Origins`
+      if the board isn't on `http://localhost:5173`.
+- [ ] Walk the script below once, then **Reset demo data** (account menu).
+
+### The walkthrough (Maple Street Dental, Tue Nov 17, 9:40 AM)
+
+1. **Rosa Jimenez, front desk.** Open **Lena Ortiz** in the red
+   double-booking banner, **Move to…** 11:30 AM in Chair 2: the banner
+   clears. Mark **Priya Shah** (8:00, never arrived) as a no-show. Open
+   **Ana Diaz** (checked out) and record $50 cash: the balance drops to
+   $140.00. Book a visit from an empty spot on the schedule.
+2. **Dr. Amara Okafor, provider.** Open **Jon Kim** (arrived) and **Seat**
+   him. The buttons Rosa used (book, check in, move, cancel, payments) are
+   gone, and the API answers 403 if they're sent anyway.
+3. **Theo Grant, office manager.** **Today's billing** shows Ana's $50.
+   Switch to **Riverbend Family Dental** with the practice switcher; Rosa and Dr. Okafor
+   can't.
+4. **Two tabs:** change a visit as Rosa in one; within 10 seconds (or on
+   focus) the other tab shows it.
+5. **Reset demo data** to start over.
+
+Leave out the patient pages (`/book`, `/patient`, `/check-in`) and **Fill in
+with AI**: they aren't on this API yet (see [What's next](#whats-next)), so
+show them on the [live demo](https://front-desk-board.vercel.app/) instead.
+
+### Optional: real sign-in with Cognito
+
+A separate deployment, prepared ahead so nobody types a temporary password
+live:
+
+- [ ] `./deploy/deploy.ps1 -Auth Cognito -AllowReset`; note the pool and
+      client ids it prints.
+- [ ] Invite one account per role. Gmail plus addresses all arrive in your
+      own inbox but are separate users to Cognito:
+
+      ```powershell
+      ./deploy/add-staff.ps1 -Email you+rosa@gmail.com -Role front-desk -Practice maple
+      ./deploy/add-staff.ps1 -Email you+okafor@gmail.com -Role provider -Practice maple
+      ./deploy/add-staff.ps1 -Email you+theo@gmail.com -Role office-manager -Practice maple
+      ```
+
+- [ ] Add the `VITE_COGNITO_*` lines to `.env.local`
+      ([Real sign-in from the board](#real-sign-in-from-the-board)), sign in
+      as each account once, and change its temporary password.
+- [ ] To show: the email sign-in page, the role coming from the Cognito
+      groups, and that the API rejects a request with no token (401).
+
+### Afterwards
+
+- [ ] `./deploy/teardown.ps1`. A running deployment costs about $40–50 a
+      month.
+- [ ] Comment out the AWS lines in `.env.local` so `npm run dev` goes back
+      to the in-browser mock.
+
 ## What's next
 
 - **Not ported yet:** the patient portal (sign-up, sign-in, password reset,
