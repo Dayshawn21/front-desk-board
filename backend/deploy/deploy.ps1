@@ -83,8 +83,9 @@ $dockerConfig = Join-Path ([IO.Path]::GetTempPath()) "frontdesk-ecr-$([guid]::Ne
 New-Item -ItemType Directory $dockerConfig | Out-Null
 try {
     $token = Aws ecr get-login-password
-    $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("AWS:$token"))
-    "{`"auths`":{`"$registry`":{`"auth`":`"$auth`"}}}" | Set-Content -Encoding ascii "$dockerConfig/config.json"
+    # Not $auth: PowerShell names ignore case, and that is the -Auth parameter.
+    $registryAuth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("AWS:$token"))
+    "{`"auths`":{`"$registry`":{`"auth`":`"$registryAuth`"}}}" | Set-Content -Encoding ascii "$dockerConfig/config.json"
     $env:DOCKER_CONFIG = $dockerConfig
     dotnet publish "$PSScriptRoot/../src/FrontDesk.Api/FrontDesk.Api.csproj" -c Release -r linux-arm64 --self-contained false `
         /t:PublishContainer "-p:ContainerRegistry=$registry" "-p:ContainerRepository=$Repository" "-p:ContainerImageTag=$tag" -nologo -v:minimal
