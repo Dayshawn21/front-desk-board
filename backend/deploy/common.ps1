@@ -12,6 +12,8 @@ $ApiSecurityGroup = 'frontdesk-api'
 $DbSecurityGroup = 'frontdesk-db'
 $ExecutionRoleName = 'frontdesk-task-execution'
 $InfrastructureRoleName = 'frontdesk-ecs-express-infrastructure'
+$UserPoolName = 'front-desk-board-staff'
+$UserPoolClientName = 'front-desk-board-web'
 
 $AwsExe = (Get-Command aws -ErrorAction SilentlyContinue).Source
 if (-not $AwsExe) { $AwsExe = 'C:\Program Files\Amazon\AWSCLIV2\aws.exe' }
@@ -38,6 +40,11 @@ function AwsOrNull {
     try { $output = & $AwsExe @args 2>$null } finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -or -not $output -or $output -eq 'None') { return $null }
     $output
+}
+
+# The staff user pool's id, or $null if it hasn't been created.
+function Get-StaffUserPool {
+    AwsOrNull cognito-idp list-user-pools --max-results 60 --query "UserPools[?Name=='$UserPoolName'].Id | [0]" --output text
 }
 
 function Write-Step([string]$message) { Write-Host "==> $message" -ForegroundColor Cyan }

@@ -70,7 +70,7 @@ backend/
   src/FrontDesk.Api/
     Domain/      the rules, ported from src/lib: Overlap, Workflow, Permissions, Billing
     Data/        EF Core DbContext and the seed (src/mocks/seed.ts)
-    Auth/        demo sign-in, and CurrentUser read from the claims
+    Auth/        sign-in (demo header or Cognito tokens), and CurrentUser from the claims
     Endpoints/   the HTTP routes
     Program.cs   setup: database, JSON, clock, auth, CORS
   tests/FrontDesk.Api.Tests/
@@ -141,14 +141,31 @@ practice wall-clock times, and Npgsql would otherwise refuse them.
 
 ### Sign-in
 
-For now, sign-in works like the React app's "pick a user" page: send
-`X-Demo-User` with `u-rosa` (front desk), `u-okafor` (provider) or `u-theo`
-(office manager). There's no password, so it isn't security. It's there so the
-permission rules can be tested before real sign-in exists.
+`Auth:Mode` picks one of two, never both:
+
+- **`Demo`** (the default: local dev, the tests, the demo). Like the React
+  app's "pick a user" page: send `X-Demo-User` with `u-rosa` (front desk),
+  `u-okafor` (provider) or `u-theo` (office manager). There's no password, so
+  it isn't security.
+- **`Cognito`**: real sign-in with Amazon Cognito. Send the user's **access
+  token** as `Authorization: Bearer <token>`; the demo header is then ignored.
+  Set `Cognito:Region`, `Cognito:UserPoolId` and `Cognito:ClientId`
+  (`deploy.ps1 -Auth Cognito` does). The API checks the signature against the
+  pool's published keys, the issuer, the expiry, that it's an access token
+  (not the ID token), and that it was issued to this app's client.
+
+In Cognito, a staff member's role and practice are **groups**, because access
+tokens carry groups but not custom attributes: one of `front-desk`,
+`provider` or `office-manager`, plus one `practice-<id>` (`practice-maple`).
+
+| Sign-in                                                              | Response |
+| -------------------------------------------------------------------- | -------- |
+| No token, a bad or expired one, an ID token, another app's or pool's | 401      |
+| A good token, but not exactly one role group and one practice group  | 403      |
 
 The endpoints only read claims (user id, role, practice) through
-`CurrentUser`, so replacing the demo scheme with Cognito changes `Program.cs`
-and nothing else.
+`CurrentUser` (`Auth/CognitoAuth.cs` turns the token into them), so every
+permission rule above applies the same way in both modes.
 
 ### The clock
 
@@ -162,9 +179,19 @@ One script sets it all up, and one takes it all down. From `backend/`, in
 PowerShell, signed in with `aws login`:
 
 ```powershell
-./deploy/deploy.ps1      # create what's missing, build, push, deploy (first run ~15 min)
-./deploy/teardown.ps1    # delete all of it, database data included
+./deploy/deploy.ps1                 # create what's missing, build, push, deploy (first run ~15 min)
+./deploy/deploy.ps1 -Auth Cognito   # the same, with real sign-in (Amazon Cognito)
+./deploy/add-staff.ps1 -Email rosa@example.com -Role front-desk -Practice maple
+./deploy/teardown.ps1               # delete all of it, database data included
 ```
+
+`-Auth Cognito` also creates the staff user pool `front-desk-board-staff`
+(Lite tier, sign-in by email, no self sign-up), a browser app client with no
+secret (SRP sign-in, 1-hour access tokens), and the role and practice groups.
+`add-staff.ps1` invites someone: Cognito emails them a temporary password and
+they choose their own at first sign-in. Run it again to change their role or
+practice. Without `-Auth Cognito` the API stays on the demo header (the
+default, so the board keeps working until the React app can sign in).
 
 Run `deploy.ps1` again after a change to ship it: it builds a new image
 tagged with the commit and rolls the service onto it. No Docker needed; the
@@ -181,6 +208,7 @@ What it creates in `us-east-2` (`-Region` to change), all tagged
 | **Amazon ECS Express Mode**   | `front-desk-api`: one Fargate task (0.25 vCPU, 0.5 GB, Graviton), up to 2, behind an HTTPS load balancer with its own URL         |
 | **Security groups**           | `frontdesk-api` for the tasks; `frontdesk-db` lets in port 5432 from that group only                                              |
 | **IAM roles**                 | `frontdesk-task-execution` (pull the image, write logs, read that one secret) and `frontdesk-ecs-express-infrastructure`          |
+| **Amazon Cognito**            | With `-Auth Cognito` only: user pool `front-desk-board-staff`, app client `front-desk-board-web`, role and practice groups        |
 
 Logs go to Amazon CloudWatch. ECS Express Mode replaced AWS App Runner, which
 stopped taking new customers on April 30, 2026.
@@ -190,12 +218,11 @@ addresses; the task and the database are the smaller part. On an AWS Free plan
 account that comes out of the credits. Run `teardown.ps1` when you're not
 demoing it.
 
-**It's a demo, not secured:** sign-in is still the `X-Demo-User` header, so
-anyone with the URL can change the fake data or reset it. Before anything
-real:
+**Deployed with the demo header, it's not secured:** anyone with the URL can
+change the fake data or reset it. Before anything real:
 
-1. **Sign-in: Amazon Cognito.** One user pool, a `role` and `practice` custom
-   attribute per staff member, and `AddJwtBearer` in place of the demo scheme.
+1. **The React app signs in with Cognito** (Amplify Auth or the Cognito
+   hosted pages) and sends the access token, then deploy with `-Auth Cognito`.
 2. **`Demo:AllowReset` off**, and EF Core migrations in place of
    `EnsureCreated` (see below).
 3. **The React app: S3 + CloudFront or Amplify.** Build it with

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FrontDesk.Api;
@@ -5,6 +6,7 @@ using FrontDesk.Api.Auth;
 using FrontDesk.Api.Data;
 using FrontDesk.Api.Endpoints;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,10 +35,31 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton<TimeProvider>(
     config["Demo:Now"] is { Length: > 0 } now ? new FixedTimeProvider(DateTime.Parse(now)) : TimeProvider.System);
 
-// ── Sign-in: the demo header for now; Cognito JWTs later (see README) ──
-builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+// ── Sign-in: Auth:Mode picks one, never both ──
+//   Demo:    the X-Demo-User header, no password (local dev, tests, the demo)
+//   Cognito: Amazon Cognito access tokens; the demo header is then ignored
+var authMode = config["Auth:Mode"] ?? "Demo";
+if (authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddAuthentication(CognitoAuth.SchemeName).AddCognito(config);
+}
+else if (authMode.Equals("Demo", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
+        .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, null);
+}
+else
+{
+    throw new InvalidOperationException($"Auth:Mode must be Demo or Cognito, not '{authMode}'.");
+}
+
+// Every /api route needs a signed-in staff member with a role and a practice.
+// Signed in without them (say, a Cognito user in no group): 403.
+builder.Services.AddAuthorizationBuilder().SetDefaultPolicy(new AuthorizationPolicyBuilder()
+    .RequireAuthenticatedUser()
+    .RequireClaim(ClaimTypes.Role)
+    .RequireClaim(CurrentUser.PracticeClaim)
+    .Build());
 
 // ── The React dev server and the deployed site call this API ──
 var origins = config.GetSection("Cors:Origins").Get<string[]>() ?? [];
