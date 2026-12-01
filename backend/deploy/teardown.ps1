@@ -1,7 +1,7 @@
 # Deletes everything deploy.ps1 created, so it stops using credits:
 # the ECS service (and the load balancer Express Mode made for it), the
 # database WITH ITS DATA (no final snapshot), the password secret, the images,
-# the Cognito staff user pool and its accounts, the IAM roles and the
+# the Cognito staff user pool and its accounts, the logs, the IAM roles and the
 # security groups. deploy.ps1 builds it all again (staff must be re-invited).
 #
 #   cd backend
@@ -20,6 +20,19 @@ if (-not $Yes) {
 }
 
 $serviceArn = AwsOrNull ecs list-services --cluster default --query "serviceArns[?ends_with(@, '/$ServiceName')] | [0]" --output text
+
+# The service's log groups, by exact name from its task definition, read
+# before the service goes. (A name prefix would also match other services'
+# logs, such as front-desk-api-staging.) Strict lookups: if they fail, stop
+# rather than report a clean teardown with logs left behind.
+$logGroups = @()
+if ($serviceArn) {
+    $taskDefinition = Aws ecs describe-services --cluster default --services $serviceArn --query 'services[0].taskDefinition' --output text
+    $logOptions = (Aws ecs describe-task-definition --task-definition $taskDefinition `
+            --query 'taskDefinition.containerDefinitions[].logConfiguration.options' --output json) -join "`n" | ConvertFrom-Json
+    $logGroups = @($logOptions | ForEach-Object { $_.'awslogs-group' } | Where-Object { $_ } | Select-Object -Unique)
+}
+
 if ($serviceArn) {
     Write-Step "Deleting the ECS service $ServiceName and its load balancer"
     Aws ecs delete-express-gateway-service --service-arn $serviceArn | Out-Null
@@ -74,4 +87,19 @@ foreach ($name in $DbSecurityGroup, $ApiSecurityGroup) {
     }
 }
 
+# The service's logs: only the exact groups found above. The prefix lookup
+# is filtered back down to that exact name before anything is deleted.
+foreach ($group in $logGroups) {
+    $found = Aws logs describe-log-groups --log-group-name-prefix $group --query "length(logGroups[?logGroupName=='$group'])" --output text
+    if ($found -eq '0') { continue }
+    Write-Step "Deleting log group $group"
+    Aws logs delete-log-group --log-group-name $group
+}
+
+# --delete-automated-backups above: RDS removes the database's automated
+# snapshots shortly after the database itself, so they may still list for a while.
 Write-Step 'Done. Nothing from deploy.ps1 is left running.'
+# Every failure above has already stopped the script. Only the expected
+# "not found" from the security-group check above is left in
+# $LASTEXITCODE, so don't let it make a clean teardown look failed.
+exit 0
