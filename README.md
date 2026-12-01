@@ -8,8 +8,16 @@ TanStack Query, and tested with Vitest, Playwright and axe.
 [![CI](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml/badge.svg)](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml)
 
 **[Live demo](https://front-desk-board.vercel.app/)** ·
+**[Live demo on the C# API](https://front-desk-board-csharp.vercel.app/)** ·
 [Architecture](docs/ARCHITECTURE.md) · [Design notes](NOTE.md) ·
 [Guided tour](docs/TOUR.md) · [All features](docs/FEATURES.md)
+
+The second demo is the same staff board talking to the
+[C# / ASP.NET Core API](backend/README.md) on Azure, where the server enforces
+every rule (permissions, workflow steps, double-bookings, conflicting edits).
+Everyone using it shares one database, so you may see other visitors' changes;
+**Reset demo data** in the account menu starts it over. It runs on a free host
+that sleeps when idle, so the first load can take a moment.
 
 > **Fake data only.** Every patient, practice and provider is invented, and phone
 > numbers use the 555-01xx range reserved for fiction. Sign-in and the "server" are

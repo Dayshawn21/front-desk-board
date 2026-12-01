@@ -19,7 +19,10 @@ import {
 // hooks and components can't tell which one they're using. ./staffApi.ts
 // picks one: this one when VITE_API_URL is set.
 
-const baseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+// trim() also drops a byte-order mark, which Windows PowerShell adds when it
+// pipes the value into `vercel env add`; left in, every request went to a
+// relative path on the site itself and failed with a 404.
+const baseUrl = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/$/, '')
 
 // Who the requests are for, set by SessionProvider. Either:
 // - demo sign-in: the staff user's id, sent as the X-Demo-User header, or
