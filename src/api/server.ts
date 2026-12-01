@@ -1,4 +1,10 @@
-import type { Appointment, Payment, Practice, ScheduleDay } from '../types'
+import type {
+  Appointment,
+  Payment,
+  Practice,
+  Role,
+  ScheduleDay,
+} from '../types'
 import {
   ApiError,
   VisitChangedError,
@@ -15,13 +21,26 @@ import {
 
 const baseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
-// Who the requests are for. Set by SessionProvider whenever the signed-in
-// staff user changes. Sent as the demo sign-in header, which stands in for a
-// real token until sign-in moves to Amazon Cognito (see backend/README.md).
+// Who the requests are for, set by SessionProvider. Either:
+// - demo sign-in: the staff user's id, sent as the X-Demo-User header, or
+// - Cognito: a function that returns the current access token (Amplify
+//   refreshes it), sent as "Authorization: Bearer …".
 let staffUserId: string | null = null
+let tokenSource: (() => Promise<string | null>) | null = null
+let onSignedOut: (() => void) | null = null
 
 export function setApiUser(id: string | null) {
   staffUserId = id
+}
+
+// For Cognito sign-in. `signedOut` runs when the API answers 401 (the
+// session expired or was revoked), so the app can show the sign-in page.
+export function setApiTokenSource(
+  source: (() => Promise<string | null>) | null,
+  signedOut?: () => void,
+) {
+  tokenSource = source
+  onSignedOut = signedOut ?? null
 }
 
 // The API answers errors with problem details ({ status, detail, … }); a
@@ -34,7 +53,12 @@ async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const headers: Record<string, string> = {}
-  if (staffUserId) headers['X-Demo-User'] = staffUserId
+  if (tokenSource) {
+    const token = await tokenSource()
+    if (token) headers.Authorization = `Bearer ${token}`
+  } else if (staffUserId) {
+    headers['X-Demo-User'] = staffUserId
+  }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
   let response: Response
@@ -55,6 +79,7 @@ async function request<T>(
   if (response.status === 204) return undefined as T
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
+    if (response.status === 401 && tokenSource) onSignedOut?.()
     const problem = (data ?? {}) as Problem
     if (response.status === 409 && problem.current) {
       throw new VisitChangedError(problem.current)
@@ -137,6 +162,14 @@ export function voidPayment(
     'POST',
     `${practicePath(practiceId)}/payments/${encodeURIComponent(paymentId)}/void`,
   )
+}
+
+// Who the API says is signed in: with Cognito, the role and practice come
+// from the user's groups, so this is where the board learns them.
+export type Me = { id: string; name: string; role: Role; practiceId: string }
+
+export function fetchMe(): Promise<Me> {
+  return request('GET', '/api/me')
 }
 
 export function resetDemoData(): Promise<void> {

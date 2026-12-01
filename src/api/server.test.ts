@@ -3,8 +3,10 @@ import { appointments } from '../mocks/seed'
 import { ApiError, VisitChangedError } from './schedule'
 import {
   createAppointment,
+  fetchMe,
   fetchSchedule,
   resetDemoData,
+  setApiTokenSource,
   setApiUser,
   updateAppointment,
 } from './server'
@@ -105,5 +107,57 @@ describe('the C# API client', () => {
   it('handles an empty 204 answer', async () => {
     reply(204)
     await expect(resetDemoData()).resolves.toBeUndefined()
+  })
+})
+
+describe('the C# API client with Cognito sign-in', () => {
+  afterEach(() => setApiTokenSource(null))
+
+  it('sends the access token instead of the demo header', async () => {
+    setApiTokenSource(async () => 'the-access-token')
+    reply(200, { appointments: [] })
+    await fetchSchedule('maple', '2026-11-17')
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({
+      Authorization: 'Bearer the-access-token',
+    })
+  })
+
+  it('sends no token when nobody is signed in', async () => {
+    setApiTokenSource(async () => null)
+    reply(200, { appointments: [] })
+    await fetchSchedule('maple', '2026-11-17')
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({})
+  })
+
+  it('signs out when the API says the session is no longer valid', async () => {
+    const signedOut = vi.fn()
+    setApiTokenSource(async () => 'expired-token', signedOut)
+    reply(401, { title: 'Unauthorized' })
+    await expect(fetchSchedule('maple', '2026-11-17')).rejects.toBeInstanceOf(
+      ApiError,
+    )
+    expect(signedOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not sign out on a 403: signed in, just not allowed', async () => {
+    const signedOut = vi.fn()
+    setApiTokenSource(async () => 'token', signedOut)
+    reply(403, { detail: 'You can’t open another practice’s schedule.' })
+    await expect(
+      fetchSchedule('riverbend', '2026-11-17'),
+    ).rejects.toBeInstanceOf(ApiError)
+    expect(signedOut).not.toHaveBeenCalled()
+  })
+
+  it('asks the API who is signed in', async () => {
+    setApiTokenSource(async () => 'token')
+    reply(200, {
+      id: 'sub',
+      name: 'sub',
+      role: 'provider',
+      practiceId: 'maple',
+    })
+    await expect(fetchMe()).resolves.toMatchObject({ role: 'provider' })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/me')
   })
 })

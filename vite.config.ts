@@ -67,6 +67,13 @@ export default defineConfig(({ mode }) => {
       // Claude Code worktrees live in .claude/worktrees, each a full copy
       // of the repo: run only this checkout's tests.
       exclude: [...configDefaults.exclude, '.claude/**'],
+      // The tests use the in-browser mock and demo sign-in, whatever a
+      // developer's .env.local points the app at (an API, a user pool).
+      env: {
+        VITE_API_URL: '',
+        VITE_COGNITO_USER_POOL_ID: '',
+        VITE_COGNITO_CLIENT_ID: '',
+      },
     },
   }
 })
