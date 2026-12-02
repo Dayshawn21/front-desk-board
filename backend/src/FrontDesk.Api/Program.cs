@@ -54,6 +54,16 @@ if (authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase))
 }
 else if (authMode.Equals("Demo", StringComparison.OrdinalIgnoreCase))
 {
+    // Demo sign-in lets anyone in as anyone, so it runs only where asked for:
+    // on in Development (appsettings.Development.json), and a demo deployment
+    // sets Demo:AllowSignIn=true. Otherwise refuse to start, so a server meant
+    // for real data can't come up in Demo mode by mistake (Auth:Mode unset).
+    if (!config.GetValue("Demo:AllowSignIn", false))
+    {
+        throw new InvalidOperationException(
+            "Auth:Mode is Demo, which signs anyone in with no password, and Demo:AllowSignIn isn't on. " +
+            "Set Auth:Mode=Cognito for real sign-in, or Demo:AllowSignIn=true for a demo that holds only fake data.");
+    }
     builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, null);
 }

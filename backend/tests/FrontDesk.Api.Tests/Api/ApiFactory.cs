@@ -20,12 +20,15 @@ namespace FrontDesk.Api.Tests.Api;
 // smoke test of the PostgreSQL mapping.
 // environment: the ASP.NET Core environment, so appsettings.{environment}.json
 // applies. allowReset: true (most tests reset between runs), or null to
-// leave Demo:AllowReset to the app's own settings files.
+// leave Demo:AllowReset to the app's own settings files. allowSignIn: true
+// (every test signs in with the demo header), or null to leave
+// Demo:AllowSignIn to the settings files too.
 public sealed class ApiFactory(
     IReadOnlyDictionary<string, string>? settings = null,
     Action<IServiceCollection>? services = null,
     string environment = "Testing",
-    bool? allowReset = true) : WebApplicationFactory<Program>
+    bool? allowReset = true,
+    bool? allowSignIn = true) : WebApplicationFactory<Program>
 {
     public const string PostgresVariable = "FRONTDESK_TEST_POSTGRES";
 
@@ -52,6 +55,7 @@ public sealed class ApiFactory(
         }
         builder.UseSetting("Demo:Now", "2026-11-17T09:40:00");
         if (allowReset is { } allow) builder.UseSetting("Demo:AllowReset", allow ? "true" : "false");
+        if (allowSignIn is { } signIn) builder.UseSetting("Demo:AllowSignIn", signIn ? "true" : "false");
         // Extra settings and service overrides for one test class (sign-in mode).
         foreach (var (key, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(key, value);
         if (services is not null) builder.ConfigureTestServices(services);

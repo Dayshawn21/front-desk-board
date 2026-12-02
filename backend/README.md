@@ -250,6 +250,22 @@ The endpoints only read claims (user id, role, practice) through
 `CurrentUser` (`Auth/CognitoAuth.cs` turns the token into them), so every
 permission rule above applies the same way in both modes.
 
+### Demo sign-in only where it's asked for
+
+Demo sign-in lets anyone in as any staff member with no password, so in Demo mode the
+API refuses to start unless `Demo:AllowSignIn` is on. A server meant for real data
+can't come up in Demo mode by mistake (say, with `Auth:Mode` left unset); it stops
+with a message saying to use Cognito, or to turn the setting on for a fake-data demo.
+
+| Where                                | Environment   | Demo sign-in                        |
+| ------------------------------------ | ------------- | ----------------------------------- |
+| `dotnet run` (the launch profile)    | `Development` | on (`appsettings.Development.json`) |
+| The tests                            | `Testing`     | on                                  |
+| Azure (`deploy/azure/deploy.ps1`)    | `Production`  | on: it's the public demo            |
+| AWS with `deploy.ps1` (`-Auth Demo`) | `Production`  | on                                  |
+| AWS with `deploy.ps1 -Auth Cognito`  | `Production`  | off; Cognito signs in               |
+| Anything else in Demo mode           | `Production`  | **the API doesn't start**           |
+
 ### Reset demo data
 
 The board's **Reset demo data** wipes every practice back to the seed, so
