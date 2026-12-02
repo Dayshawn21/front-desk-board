@@ -107,6 +107,11 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   Diaz this afternoon with Hygienist Patel") and Claude fills in the New appointment
   form. The slot finder then suggests times and a person books; the AI never picks a
   time or books. Measured with an eval (below)
+- Per-IP limit on AI assist: `POST /api/parse-booking` allows 10 requests that would
+  reach Claude per IP address per minute and answers 429 above that ("Too many
+  requests…", plus `Retry-After`), so one caller can't run up the API bill. On Vercel
+  a firewall rule with the same limit is the durable one; the in-function count is a
+  backup that lasts while an instance is warm (docs/AI-ASSIST.md)
 - Error boundary around the board: a crash while rendering shows "Something went
   wrong" with Try again and Reload instead of a blank page, moves focus to that
   message, and logs it (add `?crash` to the URL, then sign in, to see it). Errors a

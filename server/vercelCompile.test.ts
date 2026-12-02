@@ -15,6 +15,7 @@ const ROUTE_FILES = [
   'api/parse-booking.ts',
   'server/handler.ts',
   'server/parseBooking.ts',
+  'server/signInGate.ts',
   'src/lib/assist.ts',
   'src/mocks/seed.ts',
   'src/config.ts',

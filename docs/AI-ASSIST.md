@@ -20,8 +20,11 @@ capped at 300 characters, answers at 4,096 tokens, and only fake data is ever se
 server logs the kind of failure, never the request or error details. On Vercel, a
 firewall rate-limit rule allows 10 requests per minute per IP to `/api/parse-booking`
 and answers 429 above that, before the function runs (the panel then says "Too many
-requests. Wait a minute and try again."). A monthly spend limit on the API key is the
-hard cap.
+requests. Wait a minute and try again."). The route also counts the same 10 per minute
+per IP itself (`ASSIST_IP_LIMIT` in `server/handler.ts`), counting only requests that
+would reach Claude, so a missing firewall rule or another host still has a limit; that
+count lives in the function's memory, so it lasts only while an instance stays warm. A
+monthly spend limit on the API key is the hard cap.
 
 **Eval** (`evals/parse-booking`, results in `.claude/hillclimb/parse-booking`). 15 fake
 cases, 2 runs each, graded in code (no AI judge): all fields right, nothing made up, and

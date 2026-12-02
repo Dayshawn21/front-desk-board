@@ -2,12 +2,22 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { AssistContext, SanitizedDraft } from '../src/lib/assist.js'
 import { chairs, patients, practices } from '../src/mocks/seed.js'
 import { AssistError } from './parseBooking.js'
+import { clientIp, type SignInGate } from './signInGate.js'
 
 export const MAX_REQUEST_CHARS = 300
+
+// Requests that would reach Claude, per IP: the same as the Vercel firewall
+// rule on this path. The firewall is the durable limit; this in-memory count
+// is the backup for a missing rule or another host, and lasts while a
+// function instance stays warm (like the patient sign-in route's).
+export const ASSIST_IP_LIMIT = { tries: 10, windowMs: 60_000 }
 
 export type HandlerDeps = {
   hasApiKey: boolean
   parse: (text: string, context: AssistContext) => Promise<SanitizedDraft>
+  // Counts requests per IP (api/parse-booking.ts passes one). The evals call
+  // the handler directly, many times in a row, and leave it out.
+  gate?: SignInGate
 }
 
 const json = (status: number, body: unknown) =>
@@ -66,6 +76,23 @@ export async function handleParseBooking(
 
   const context = buildContext(body.practiceId)
   if (!context) return json(404, { error: 'Unknown practice.' })
+
+  // Only requests that would reach Claude count; a refused one doesn't.
+  const waitMs = deps.gate?.attempt(clientIp(request)) ?? 0
+  if (waitMs > 0) {
+    return new Response(
+      JSON.stringify({
+        error: 'Too many requests. Wait a minute and try again.',
+      }),
+      {
+        status: 429,
+        headers: {
+          'content-type': 'application/json',
+          'retry-after': String(Math.ceil(waitMs / 1000)),
+        },
+      },
+    )
+  }
 
   if (!deps.hasApiKey) {
     return json(503, {
