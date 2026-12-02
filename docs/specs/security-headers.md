@@ -55,6 +55,16 @@ Out of scope: headers on the C# API (Azure, AWS) and its Swagger page; Cognito s
 on Vercel (not configured on either site today; turning it on means adding
 `https://cognito-idp.<region>.amazonaws.com` to `connect-src`); CSP violation reporting.
 
+Deliberately blocked: Vercel's preview toolbar (comments), a script from `vercel.live`
+that Vercel adds to preview builds. Both sites share this `vercel.json`, so allowing it
+on previews would allow it on production too; the console on a preview shows the
+blocked script, and that's expected. (Decided 2026-12-01.)
+
+Seen while checking the preview, and not this change: the C# site's previews can't
+load the schedule, because the Azure API's CORS list
+(`backend/deploy/azure/deploy.ps1`) has only the production site, not preview
+addresses. The requests do leave the page, so `connect-src` allows them.
+
 ## Acceptance criteria
 
 1. Given any path on the site, when Vercel serves it, then the response carries the six
