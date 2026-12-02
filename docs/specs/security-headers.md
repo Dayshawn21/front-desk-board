@@ -13,14 +13,14 @@ where the page can send data if a script injection bug ever appears.
 
 `vercel.json` gets a `headers` block that applies to every path on both sites:
 
-| Header                      | Value                                                       |
-| --------------------------- | ----------------------------------------------------------- |
-| `Content-Security-Policy`   | see below                                                   |
-| `X-Frame-Options`           | `DENY` (for old browsers; the CSP's `frame-ancestors` wins) |
-| `X-Content-Type-Options`    | `nosniff`                                                   |
-| `Referrer-Policy`           | `strict-origin-when-cross-origin`                           |
-| `Permissions-Policy`        | `camera=(), microphone=(), geolocation=(), payment=()`      |
-| `Cross-Origin-Opener-Policy`| `same-origin`                                               |
+| Header                       | Value                                                       |
+| ---------------------------- | ----------------------------------------------------------- |
+| `Content-Security-Policy`    | see below                                                   |
+| `X-Frame-Options`            | `DENY` (for old browsers; the CSP's `frame-ancestors` wins) |
+| `X-Content-Type-Options`     | `nosniff`                                                   |
+| `Referrer-Policy`            | `strict-origin-when-cross-origin`                           |
+| `Permissions-Policy`         | `camera=(), microphone=(), geolocation=(), payment=()`      |
+| `Cross-Origin-Opener-Policy` | `same-origin`                                               |
 
 The Content-Security-Policy:
 

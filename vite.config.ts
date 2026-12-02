@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
+import { vercelHeaders } from './scripts/vercelHeaders.mjs'
 
 // In dev, serve the Vercel functions in api/ from the Vite server, so
 // `npm run dev` works without the Vercel CLI. Same handler files in both
@@ -58,6 +59,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), devApiRoutes()],
+    // The production build under Vercel's security headers, so the e2e tests
+    // run under its Content-Security-Policy. Not the dev server: React's hot
+    // reload needs inline scripts.
+    preview: { headers: vercelHeaders() },
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
