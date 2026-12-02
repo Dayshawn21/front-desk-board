@@ -76,7 +76,9 @@ public static class ScheduleEndpoints
             {
                 return Problem(StatusCodes.Status404NotFound, "Resetting the demo data is turned off on this server.");
             }
-            Seed.Reset(db);
+            // Patient accounts, sessions, links, mail and counts go too; in Demo
+            // mode the seed patients' logins come back.
+            Seed.Reset(db, demoLogins: (config["Auth:Mode"] ?? "Demo").Equals("Demo", StringComparison.OrdinalIgnoreCase));
             return Results.NoContent();
         })
             .WithTags("Demo")
@@ -242,7 +244,7 @@ public static class ScheduleEndpoints
     // concurrency token catches a stale row), nothing is saved and the caller
     // gets onConflict's answer, or a 409 with conflictMessage. A result other
     // than 2xx rolls back.
-    private static async Task<IResult> Serializable(
+    internal static async Task<IResult> Serializable(
         FrontDeskDb db, string conflictMessage, Func<Task<IResult>> work, Func<Task<IResult>>? onConflict = null)
     {
         try
@@ -262,7 +264,7 @@ public static class ScheduleEndpoints
     // The database refused the write. It can arrive wrapped: Npgsql's default
     // execution strategy counts a serialization failure as "transient" and
     // rethrows it inside an InvalidOperationException, so look down the chain.
-    private static bool IsDatabaseRefusal(Exception ex)
+    internal static bool IsDatabaseRefusal(Exception ex)
     {
         for (Exception? e = ex; e is not null; e = e.InnerException)
         {

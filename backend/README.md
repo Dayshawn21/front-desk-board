@@ -33,8 +33,11 @@ database (locally only: see [Reset demo data](#reset-demo-data)). The switch is 
 `src/api/server.ts`. Other people's changes show up within 10 seconds (or
 when the tab gets focus), since the server can't push yet.
 
-The patient pages (`/book`, `/patient`, `/check-in`) still use the mock in
-both modes, so a visit a patient books there won't reach the API.
+The patient pages (`/book`, `/patient`, `/check-in`, sign-up, password reset)
+use the API too, through `src/api/patientApi.ts` and `src/api/patientServer.ts`:
+a visit a patient books or checks in shows on the board. Sign in as
+`owen.hart@example.com` / `demo1234` (every seed patient has a login like it in
+Demo mode).
 
 ### Real sign-in from the board
 
@@ -138,9 +141,10 @@ rather than migrate some default database.
 ```
 backend/
   src/FrontDesk.Api/
-    Domain/      the rules, ported from src/lib: Overlap, Workflow, Permissions, Billing
+    Domain/      the rules, ported from src/lib: Overlap, Workflow, Permissions, Billing, OpenTimes
     Data/        EF Core DbContext, migrations (one set per database), the seed (src/mocks/seed.ts)
-    Auth/        sign-in (demo header or Cognito tokens), and CurrentUser from the claims
+    Auth/        staff sign-in (demo header or Cognito tokens), CurrentUser from the claims,
+                 and patient sessions, passwords and rate limits
     Endpoints/   the HTTP routes
     Program.cs   setup: database, JSON, clock, auth, CORS
   tests/FrontDesk.Api.Tests/
@@ -151,7 +155,8 @@ backend/
 
 ### Endpoints
 
-All of them need a signed-in user, except `/health`.
+The staff routes need a signed-in staff user; `/health` and the public patient
+routes need nothing; the other patient routes need a patient session (below).
 
 **Try them on the [Swagger page](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger)**
 (`/swagger` on any running API; its address alone redirects there). Press
@@ -177,6 +182,25 @@ sign in.
 | `POST`  | `/api/practices/{id}/appointments/{visitId}/payments` | Record a pretend payment at checkout                                     |
 | `POST`  | `/api/practices/{id}/payments/{paymentId}/void`       | Undo a payment (the record stays, voided)                                |
 | `POST`  | `/api/demo/reset`                                     | Put the seed back (only with `Demo:AllowReset`; otherwise 404)           |
+
+The patient side ([spec](../docs/specs/patient-auth-server.md)), all under
+`/api/patient`:
+
+| Method | Path                                    | Sign-in    | Does                                                       |
+| ------ | --------------------------------------- | ---------- | ---------------------------------------------------------- |
+| `POST` | `/sign-up`                              | none       | New patient and account at an office; returns `{ token }`  |
+| `POST` | `/sign-in`                              | none       | Email and password; returns `{ token }`                    |
+| `POST` | `/sign-out`                             | session    | Ends this session (204 even if it had already ended)       |
+| `GET`  | `/me?date=`                             | session    | Own details, office and visits that day, with bills        |
+| `GET`  | `/visits/{id}`                          | session    | One own visit; anyone else's is 404, like a missing one    |
+| `POST` | `/visits`                               | session    | Book an open time at their own office                      |
+| `POST` | `/visits/{id}/check-in`                 | session    | Their two checklist boxes and/or "I'm here"                |
+| `POST` | `/change-password`                      | session    | Needs the current password; ends the other sessions        |
+| `GET`  | `/practices`                            | none       | The offices                                                |
+| `GET`  | `/practices/{id}/open-times?minutes=30` | none       | Start and end times only, today, from now on               |
+| `POST` | `/forgot-password`                      | none       | Always 204; emails a 30-minute, one-use link to an account |
+| `POST` | `/reset-password`                       | reset link | New password; ends every session                           |
+| `GET`  | `/demo-inbox`                           | none       | The "sent" emails, newest first; Demo mode only, else 404  |
 
 The JSON matches `src/types.ts`: camelCase fields, statuses like `"in-chair"`,
 times like `"2026-11-17T09:00:00"` (practice wall clock, no time zone).
@@ -249,6 +273,32 @@ tokens carry groups but not custom attributes: one of `front-desk`,
 The endpoints only read claims (user id, role, practice) through
 `CurrentUser` (`Auth/CognitoAuth.cs` turns the token into them), so every
 permission rule above applies the same way in both modes.
+
+### Patient sign-in
+
+Patients don't use Cognito or the demo header: they have the API's own
+accounts, in either `Auth:Mode`. A password is stored as an ASP.NET Core
+`PasswordHasher` hash. Sign-in returns a random session token (`fdp_…`), sent
+back as `Authorization: Bearer fdp_…`; the database keeps only its SHA-256. A
+session ends after 8 hours unused, 7 days after sign-in, on sign-out, or when
+the password changes. A patient session carries no role or practice, so it
+opens no staff route, and a staff header or Cognito token opens no patient
+route.
+
+Rate limits, on the server: 5 wrong passwords per email and 5 wrong current
+passwords per patient in 15 minutes lock that sign-in or change (429 with the
+minutes left); 3 reset emails per address in 15 minutes, after which nothing
+more is sent; and 20 sign-in, sign-up and forgot-password requests per IP in 15
+minutes (in memory, per instance). These use the real clock, not `Demo:Now`.
+The per-IP limit needs the client's address: behind a load balancer or App
+Service, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (both deploy scripts
+do).
+
+In Demo mode only, the seed patients get logins (`<first>.<last>@example.com`,
+password `demo1234`), sign-up takes only `@example.com` addresses (the demo
+server is shared), and `GET /api/patient/demo-inbox` shows the reset emails.
+Under Cognito there are no seeded logins and no inbox: a real deployment needs
+an email service for reset links (not built).
 
 ### Demo sign-in only where it's asked for
 
@@ -445,9 +495,11 @@ mode, so don't mix them.
    focus) the other tab shows it.
 5. **Reset demo data** to start over.
 
-Leave out the patient pages (`/book`, `/patient`, `/check-in`) and **Fill in
-with AI**: they aren't on this API yet (see [What's next](#whats-next)), so
-show them on the [live demo](https://front-desk-board.vercel.app/) instead.
+Leave out **Fill in with AI**: it isn't on this API yet (see
+[What's next](#whats-next)), so show it on the
+[live demo](https://front-desk-board.vercel.app/) instead. The patient pages
+work here: sign in at `/patient` as `owen.hart@example.com` / `demo1234`, check
+in, and the visit turns Arrived on the board.
 
 ### Optional: real sign-in with Cognito
 
@@ -480,8 +532,7 @@ live:
 
 ## What's next
 
-- **Not ported yet:** the patient portal (sign-up, sign-in, password reset,
-  booking), the AI booking route (still a Vercel function), and pushed live
+- **Not ported yet:** the AI booking route (still a Vercel function), and pushed live
   updates (SignalR or server-sent events, in place of the 10-second check).
 - **Time zones:** practices have no time zone yet, so `Demo:Now` or the
   server's clock stands in for "now at the practice".

@@ -200,7 +200,14 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   nothing, and a successful sign-in clears the count). Forgot password sends at
   most 3 emails per address in 15 minutes; past that it gives the usual "If an
   account exists…" answer and sends nothing, so it can't flood an inbox
-- Per-IP limit on patient sign-in: every try first goes through a real server
+- On the C# demo (`VITE_API_URL` set), all of the patient side above runs on the
+  C# API instead of in the browser: accounts (ASP.NET Core `PasswordHasher`),
+  bearer sessions that end after 8 hours unused or 7 days, reset links, the demo
+  inbox, and the same rate limits counted by the server, plus 20 sign-in, sign-up
+  and forgot-password requests per IP in 15 minutes. Sign-up there takes only
+  `@example.com` addresses, and the form says the server is shared
+  ([spec](specs/patient-auth-server.md))
+- Per-IP limit on patient sign-in (main demo): every try first goes through a real server
   route, `POST /api/patient-sign-in` (`server/signInGate.ts`), which allows 20
   tries per IP address in 15 minutes and answers 429 with how long to wait
   ("Too many sign-in attempts from your network…", plus `Retry-After`). It never

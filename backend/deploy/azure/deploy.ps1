@@ -72,6 +72,7 @@ Az webapp config appsettings set --name $app --resource-group $ResourceGroup --o
     'Auth__Mode=Demo' `
     'Demo__AllowSignIn=true' `
     'Demo__AllowReset=true' `
+    'ASPNETCORE_FORWARDEDHEADERS_ENABLED=true' `
     'SCM_DO_BUILD_DURING_DEPLOYMENT=false' `
     @corsSettings
 # Drop origins left over from an earlier run with more of them.

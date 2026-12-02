@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { parseBookingText } from '../api/assist'
+import { fetchPatientPractices } from '../api/patientApi'
 import {
-  fetchPractices as fetchMockPractices,
   type AppointmentPatch,
   type MoveTo,
   type NewAppointment,
@@ -42,12 +42,12 @@ export function usePractices() {
 
 // Every practice, for the public patient pages (choose a practice, book,
 // sign up, check in). These need no staff sign-in, so they never call the
-// staff API, which would answer 401; like the rest of the patient side, they
-// use the mock until the API has public patient endpoints.
+// staff API, which would answer 401: the mock, or the C# API's public
+// /api/patient/practices (see patientApi.ts).
 export function usePatientPractices() {
   return useQuery({
     queryKey: queryKeys.patientPractices,
-    queryFn: fetchMockPractices,
+    queryFn: fetchPatientPractices,
     staleTime: Infinity,
   })
 }

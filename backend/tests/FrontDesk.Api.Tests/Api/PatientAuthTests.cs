@@ -192,8 +192,9 @@ public sealed class PatientAuthTests : IDisposable
             await client.PostAsJsonAsync("/api/patient/visits", new { practiceId = "maple", type = "exam", start = "2026-11-17T12:00:00" }),
             await client.PostAsJsonAsync("/api/patient/visits/a-04/check-in", new { arrived = true }),
             await client.PostAsJsonAsync("/api/patient/change-password", new { current = Patients.DemoPassword, next = "another-pass-1" }),
-            await client.PostAsync("/api/patient/sign-out", null),
         };
+        // Sign-out isn't in the list: the spec answers 204 for a session that
+        // has already ended (Signing_out_ends_the_session_and_doing_it_again_is_fine).
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
     }

@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
-import { patientSignUp } from '../../api/patientPortal'
+import { patientSignUp, patientUsesServer } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import { usePatientSession } from '../../hooks/usePatientSession'
 import { usePatientPractices } from '../../hooks/useSchedule'
@@ -116,7 +116,9 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
 
       <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-700">
         This is a demo: please use a made-up name and an @example.com email.
-        What you type stays in this browser, and Reset demo data clears it.
+        {patientUsesServer
+          ? ' What you type is kept on a shared demo server that other visitors can see, until Reset demo data or the next update clears it.'
+          : ' What you type stays in this browser, and Reset demo data clears it.'}
       </p>
 
       <form

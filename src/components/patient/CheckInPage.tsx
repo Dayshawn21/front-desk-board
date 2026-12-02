@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import type { MyVisit } from '../../api/patientPortal'
+import type { MyVisit } from '../../api/patientApi'
 import { useCheckInMyVisit } from '../../hooks/usePatientSession'
 import { usePatientPractices } from '../../hooks/useSchedule'
 import { patientVisitLabel } from '../../lib/patientBooking'
