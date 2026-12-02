@@ -150,76 +150,76 @@ Server (`backend/tests/FrontDesk.Api.Tests/Api/`, files `PatientAuthTests.cs`,
 
 1. Given a new email, when a patient signs up at a practice, then a patient appears in
    that practice's staff schedule patient list, the response has a token, and
-   `/me` with it returns their details and practice.
+   `/me` with it returns their details and practice. _Test: `PatientAuthTests` › "Sign_up_creates_the_patient_in_their_practice_and_signs_them_in"_
 2. Given a taken email (any case), when someone signs up with it, then 409 "An account
    with that email already exists. Sign in instead." Two sign-ups racing for one
-   email: one 200, one 409, one account.
+   email: one 200, one 409, one account. _Test: `PatientAuthTests` › "A_taken_email_in_any_case_is_409", "Two_sign_ups_racing_for_one_email_make_one_account"_
 3. Given sign-up with bad fields (unknown practice, name blank or over 50, phone under
    7 digits, bad email, password under 8 or over 128), then 400 with the mock's
-   message. In Demo mode, a non-`example.com` email is 400.
+   message. In Demo mode, a non-`example.com` email is 400. _Test: `PatientAuthTests` › "Bad_sign_up_details_are_400_with_the_mocks_message"_
 4. Given the demo login `owen.hart@example.com` / `demo1234` in Demo mode, when they
-   sign in, then a token comes back; under Cognito, the same login is refused.
+   sign in, then a token comes back; under Cognito, the same login is refused. _Test: `PatientAuthTests` › "A_demo_patient_signs_in_with_the_published_password"; `PatientCognitoTests` › "The_seeded_demo_logins_dont_exist"_
 5. Given a wrong password or an unknown email, then 401 with the same message
-   "That email and password don't match."
+   "That email and password don't match." _Test: `PatientAuthTests` › "A_wrong_password_and_an_unknown_email_get_the_same_answer"_
 6. Given 5 wrong passwords for an email in 15 minutes, then the 6th try (even with the
    right password) is 429 with the minutes left; after 15 minutes (fake clock) the
    right password works; a success clears the count; tries for unknown emails lock the
-   same way.
+   same way. _Test: `PatientLimitTests` › "Five_wrong_passwords_lock_the_email_even_for_the_right_one", "The_lock_lifts_15_minutes_after_the_oldest_try", "A_good_sign_in_clears_the_count", "Unknown_emails_lock_the_same_way"_
 7. Given 20 sign-in, sign-up or forgot-password requests from one IP in 15 minutes,
-   then the 21st is 429 with `Retry-After`; another IP is unaffected.
+   then the 21st is 429 with `Retry-After`; another IP is unaffected. _Test: `PatientLimitTests` › "Twenty_tries_from_one_address_and_the_next_is_429"_
 8. Given a token, when the patient signs out, then the token gets 401 and signing out
-   again is 204.
+   again is 204. _Test: `PatientAuthTests` › "Signing_out_ends_the_session_and_doing_it_again_is_fine"_
 9. Given a session unused for 8 hours, or 7 days old, then it gets 401 "Please sign in
-   again." (real-clock fake, while `Demo:Now` stays fixed).
+   again." (real-clock fake, while `Demo:Now` stays fixed). _Test: `PatientAuthTests` › "A_session_unused_for_8_hours_ends", "A_session_ends_7_days_after_sign_in_however_much_it_is_used"_
 10. Given no token, a malformed one, an unknown one, a staff `X-Demo-User` header or a
-    token without the `fdp_` prefix, then every patient endpoint but the public ones is 401.
+    token without the `fdp_` prefix, then every patient endpoint but the public ones is 401. _Test: `PatientAuthTests` › "Patient_routes_need_a_live_patient_session", "A_staff_demo_header_is_not_a_patient_session"_
 11. Given a patient token, when it calls a staff route (`/api/practices`, a schedule,
-    a payment), then 401 or 403, never data.
+    a payment), then 401 or 403, never data. _Test: `PatientPortalTests` › "A_patient_session_opens_no_staff_route"; `PatientCognitoTests` › "A_patient_session_is_not_a_staff_token"_
 12. Given patient A's token and patient B's visit id (same or other practice), when A
     gets or checks in that visit, then 404 "Visit not found.", the same as an unknown
-    id; B's visit is unchanged.
+    id; B's visit is unchanged. _Test: `PatientPortalTests` › "Another_patients_visit_is_not_found_like_one_that_doesnt_exist"_
 13. Given `/me`, then only the patient's own visits that day come back, with bills for
-    completed ones, and no other patient's data anywhere in the response.
+    completed ones, and no other patient's data anywhere in the response. _Test: `PatientPortalTests` › "Me_has_only_the_patients_own_details_and_visits"_
 14. Given a booking at another practice, then 403 "You can only book at your own dental
     office."; a filling or crown, 400; a time that isn't open (or was just taken), 409
     "That time was just taken. Pick another time."; two patients racing for the last
-    chair at a time: one booked, one 409.
+    chair at a time: one booked, one 409. _Test: `PatientPortalTests` › "Booking_at_another_office_is_403", "Fillings_and_crowns_are_booked_by_the_desk", "A_time_that_isnt_open_is_409", "Two_patients_racing_for_the_last_chair_one_gets_it"_
 15. Given open times for a practice, then only start and end times come back, the same
-    times `patientTimes` gives for the same day (shared cases).
+    times `patientTimes` gives for the same day (shared cases). _Test: `PatientPortalTests` › "Open_times_match_the_apps_finder_and_carry_only_times"_
 16. Given check-in "I'm here" on a scheduled or confirmed visit, then it's `arrived` and
     its `version` goes up (so a desk saving an older copy gets 409); on any other
-    status, 409. Ticking boxes changes only the two patient boxes.
+    status, 409. Ticking boxes changes only the two patient boxes. _Test: `PatientPortalTests` › "Im_here_marks_the_visit_arrived_and_raises_its_version", "Im_here_on_a_visit_that_has_already_arrived_is_409", "Ticking_boxes_changes_only_the_patients_two_boxes"_
 17. Given forgot password for an email with an account, then one email in the outbox
     with a link; for an unknown email, 204 and no email; the 4th in 15 minutes, 204 and
-    no email. A newer link replaces the older one.
+    no email. A newer link replaces the older one. _Test: `PatientAuthTests` › "Forgot_password_emails_a_link_to_an_account", "Forgot_password_for_an_unknown_email_answers_the_same_and_sends_nothing", "A_newer_reset_link_replaces_the_older_one"; `PatientLimitTests` › "Three_reset_emails_per_address_then_nothing_is_sent"_
 18. Given a reset link, when it's used with a new password, then the password changes,
     every session of that patient ends, and the link refuses a second use; an expired
-    (31 minutes, fake clock) or unknown link is 400 with the mock's message.
+    (31 minutes, fake clock) or unknown link is 400 with the mock's message. _Test: `PatientAuthTests` › "A_reset_link_sets_the_password_and_signs_out_everywhere", "A_reset_link_works_once", "A_reset_link_expires_after_30_minutes", "An_unknown_reset_link_is_refused"_
 19. Given change password with the right current password, then it changes, this
     session stays, the others end; a wrong current password is 400, and the 6th wrong
-    one in 15 minutes is 429; same-as-current or under 8 is 400.
+    one in 15 minutes is 429; same-as-current or under 8 is 400. _Test: `PatientAuthTests` › "Changing_the_password_keeps_this_session_and_ends_the_others", "A_refused_change_is_400_and_changes_nothing"; `PatientLimitTests` › "Five_wrong_current_passwords_lock_change_password"_
 20. Given `Auth:Mode=Cognito`, then `/api/patient/demo-inbox` is 404; in Demo mode it
-    lists the outbox, newest first.
+    lists the outbox, newest first. _Test: `PatientCognitoTests` › "There_is_no_demo_inbox"; `PatientPortalTests` › "The_demo_inbox_lists_newest_first"_
 21. Given staff demo reset, then sign-ups, sessions, links, outbox and counts are gone
-    and the seed logins work again.
+    and the seed logins work again. _Test: `PatientAuthTests` › "Demo_reset_drops_sign_ups_sessions_and_mail_and_brings_back_the_seed_logins"_
 22. The stored rows hold no password, token or reset link in clear: account rows have a
-    `PasswordHasher` hash, session and reset rows a SHA-256 hash, limit keys a hash.
+    `PasswordHasher` hash, session and reset rows a SHA-256 hash, limit keys a hash. _Test: `PatientAuthTests` › "No_password_token_link_or_email_key_is_stored_in_clear"_
 23. Both migrations (SQLite and PostgreSQL) create the new tables; the existing
-    migration tests (model matches migrations) pass for both.
+    migration tests (model matches migrations) pass for both. _Test: `MigrationTests` (all, unchanged)_
 
 Browser (`src/api/patientServer.test.ts`, `src/api/patientApi.test.ts`):
 
 24. Given `VITE_API_URL` set, the patient functions call the API with
     `Authorization: Bearer <token>`, map problem details to `ApiError` with the API's
     message and status, and map "can't reach" to the same message as the staff client;
-    nothing is read from or written to the mock's `localStorage` db.
+    nothing is read from or written to the mock's `localStorage` db. _Test: `patientServer.test.ts` (all), `patientApi.test.ts` › "uses the C# API with VITE_API_URL"_
 25. Given `VITE_API_URL` unset, the patient functions are the mock's, and the existing
-    patient unit tests and e2e tests pass unchanged.
+    patient unit tests and e2e tests pass unchanged. _Test: `patientApi.test.ts` › "uses the in-browser mock without VITE_API_URL", "asks the Vercel sign-in gate only on the mock path"; the existing patient tests and e2e_
 
 Deploy (`backend/deploy/tests/Deploy.Tests.ps1`):
 
 26. Given `deploy.ps1`, then the container environment has
-    `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
+    `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. _Test: `Deploy.Tests.ps1` › "trusts the load balancer's X-Forwarded-For"_
 
 ## Edge cases
 
