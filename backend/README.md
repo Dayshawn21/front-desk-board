@@ -315,6 +315,27 @@ variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
 `AZURE_WEBAPP_NAME`). The workflow ships code only: settings such as CORS, the
 database and the sign-in mode stay with `deploy.ps1`.
 
+**If you set up that trust again** (a new Azure app, or a new subscription),
+give the Azure app a federated credential for each form of the subject GitHub
+may send. Azure has to match it exactly:
+
+| Subject                                                                    | Why                                        |
+| -------------------------------------------------------------------------- | ------------------------------------------ |
+| `repo:Dayshawn21@42162189/front-desk-board@1461882273:ref:refs/heads/main` | what GitHub sends now: owner and repo ids  |
+| `repo:Dayshawn21/front-desk-board:ref:refs/heads/main`                     | the older form, kept in case it comes back |
+
+Issuer `https://token.actions.githubusercontent.com`, audience
+`api://AzureADTokenExchange`. A failed sign-in (`AADSTS700213: No matching
+federated identity record`) prints the subject GitHub sent in the **azure/login**
+step's log; add a credential for that exact string:
+
+```powershell
+az ad app federated-credential create --id <AZURE_CLIENT_ID> --parameters credential.json
+```
+
+Keep the workflow free of `environment:`. It would change the subject to
+`...:environment:<name>`, and neither credential above would match.
+
 ## Deploying to AWS
 
 One script sets it all up, and one takes it all down. From `backend/`, in
