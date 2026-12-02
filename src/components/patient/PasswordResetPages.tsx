@@ -4,7 +4,7 @@ import {
   fetchDemoInbox,
   requestPasswordReset,
   resetPassword,
-} from '../../api/patientPortal'
+} from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import {
   DEMO_INBOX_PATH,

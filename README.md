@@ -92,7 +92,12 @@ booking comes back 403.
 - **Described by its own code.** ASP.NET Core's OpenAPI support builds the
   description the Swagger page reads, from each endpoint's summary and response
   types ([`ApiDocs.cs`](backend/src/FrontDesk.Api/ApiDocs.cs)).
-- **Tested against both databases.** 162 xUnit tests start the real app in memory
+- **Patient sign-in on the server.** Patients have their own accounts on the API
+  (hashed with ASP.NET Core's `PasswordHasher`), sessions as bearer tokens stored
+  only as hashes, and the rate limits (per email, per patient, per IP) kept by the
+  server, so a patient sees only their own visits whatever the browser does
+  ([spec](docs/specs/patient-auth-server.md)).
+- **Tested against both databases.** 250 xUnit tests start the real app in memory
   (`WebApplicationFactory`) and call it over HTTP. CI runs them on SQLite and on a
   PostgreSQL 17 service.
 - **Deployable two ways, from scripts.** Free on Azure App Service (the C# demo),
@@ -100,8 +105,7 @@ booking comes back 403.
   teardown script, and the AWS scripts have their own Pester tests in CI.
   ([Deploying](backend/README.md#deploying-to-azure-free))
 
-Not ported yet: the patient pages and the AI route still use the mock and a
-Vercel function; [what's next](backend/README.md#whats-next) lists them.
+Not ported yet: the AI route is still a Vercel function; [what's next](backend/README.md#whats-next) lists them.
 
 ## Try it in a minute
 
@@ -167,11 +171,13 @@ _Left: Move to… sits under the double-booking it fixes and offers the patient'
 - **Real:** the React app, the data layer, the workflow and permission rules, the
   tests, and two server routes. The AI route calls Claude with the key in a server
   environment variable. The patient sign-in route limits tries per IP. The
-  [C# API](#the-c-api) is a real server for the staff board, and the C# demo uses it.
+  [C# API](#the-c-api) is a real server for the staff board and the patient pages
+  (accounts, sessions, visits), and the C# demo uses it.
 - **Mocked (in the main demo):** the API is an in-browser mock stored in
   `localStorage`, shared between tabs, with fake latency and switchable failures.
   Staff sign-in is "pick a user". Patient accounts, passwords and sessions model a
-  real server's rules but run in the browser, so **they are not security**. Role
+  real server's rules but run in the browser, so **they are not security** (the C#
+  demo runs them on the API instead). Role
   permissions only hide buttons there; the C# API enforces them on every request.
   Fees and insurance plans are made up, and payments are pretend: nothing is charged
   and no claim is sent.
@@ -181,9 +187,9 @@ The details, and what a real system would do instead, are in
 
 ## Quality
 
-- **675 unit and component tests** (Vitest and React Testing Library). The logic was
+- **700 unit and component tests** (Vitest and React Testing Library). The logic was
   built test-first, each feature as a failing-tests commit followed by the code.
-- **162 API tests** (xUnit, on SQLite and PostgreSQL) and **29 deploy-script tests**
+- **250 API tests** (xUnit, on SQLite and PostgreSQL) and **31 deploy-script tests**
   (Pester); see [the C# API](#the-c-api).
 - **End-to-end tests** (Playwright): booking, check-in, the double-booking banner, the
   AI assist with its route faked (so CI never calls Claude), live updates between tabs,

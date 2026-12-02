@@ -154,6 +154,10 @@ $environment = @(
     # The API refuses to start in Demo mode without this (Program.cs).
     @{ name = 'Demo__AllowSignIn'; value = $(if ($Auth -eq 'Demo') { 'true' } else { 'false' }) }
     @{ name = 'Demo__AllowReset'; value = $(if ($AllowReset) { 'true' } else { 'false' }) }
+    # The load balancer adds the visitor's address to X-Forwarded-For; without
+    # this the patient per-IP limit would count every visitor as the load
+    # balancer (docs/specs/patient-auth-server.md).
+    @{ name = 'ASPNETCORE_FORWARDEDHEADERS_ENABLED'; value = 'true' }
 )
 if ($Auth -eq 'Cognito') {
     $pool = Get-StaffUserPool

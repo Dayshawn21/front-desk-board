@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using FrontDesk.Api.Auth;
 using FrontDesk.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,9 +25,14 @@ public static class Seed
 
     // Puts the seed back: every row goes, then the seed is loaded again.
     // For the board's "Reset demo data" (only when Demo:AllowReset is on).
-    public static void Reset(FrontDeskDb db)
+    public static void Reset(FrontDeskDb db, bool demoLogins)
     {
         using var tx = db.Database.BeginTransaction();
+        db.DemoEmails.ExecuteDelete();
+        db.LimitTries.ExecuteDelete();
+        db.PasswordResets.ExecuteDelete();
+        db.PatientSessions.ExecuteDelete();
+        db.PatientAccounts.ExecuteDelete();
         db.Payments.ExecuteDelete();
         db.Appointments.ExecuteDelete();
         db.Fees.ExecuteDelete();
@@ -32,11 +40,61 @@ public static class Seed
         db.Chairs.ExecuteDelete();
         db.Practices.ExecuteDelete();
         db.ChangeTracker.Clear();
-        Apply(db);
+        Apply(db, demoLogins);
         tx.Commit();
     }
 
-    public static void Apply(FrontDeskDb db)
+    // The fake practices, patients and visits into an empty database, and,
+    // with demoLogins (Demo mode only), a patient login for each seed patient.
+    public static void Apply(FrontDeskDb db, bool demoLogins = false)
+    {
+        ApplySchedule(db);
+        if (demoLogins) ApplyDemoLogins(db);
+    }
+
+    // The demo patient password, published in the README like the mock's
+    // (src/mocks/patientLogins.ts). Never seeded outside Demo mode.
+    public const string DemoPatientPassword = "demo1234";
+
+    // owen.hart@example.com, from the name, like patientEmail in
+    // src/mocks/patientLogins.ts: accents dropped, only a-z and 0-9.
+    public static string PatientEmail(string firstName, string lastName) =>
+        $"{EmailPart(firstName)}.{EmailPart(lastName)}@example.com";
+
+    private static string EmailPart(string name)
+    {
+        var plain = new string(name.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+        return new string(plain.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or >= '0' and <= '9').ToArray());
+    }
+
+    // Logins for the seed patients, if there are no patient accounts yet (a
+    // fresh database, or one from before patient sign-in moved here). One
+    // hash for all: they share the published password anyway.
+    private static void ApplyDemoLogins(FrontDeskDb db)
+    {
+        if (db.PatientAccounts.Any()) return;
+        var hash = PatientPasswords.Hash(DemoPatientPassword);
+        var seedIds = new HashSet<string>(SeedPatientIds);
+        foreach (var patient in db.Patients.AsNoTracking().Where(p => seedIds.Contains(p.Id)).ToList())
+        {
+            db.PatientAccounts.Add(new PatientAccount
+            {
+                PatientId = patient.Id,
+                Email = PatientEmail(patient.FirstName, patient.LastName),
+                PasswordHash = hash,
+            });
+        }
+        db.SaveChanges();
+    }
+
+    private static readonly string[] SeedPatientIds =
+    [
+        "p-ana", "p-marcus", "p-grace", "p-owen", "p-priya", "p-jon", "p-lena", "p-sam", "p-tomas", "p-nia",
+        "p-ravi", "p-jade", "p-elena", "p-dev", "p-marta", "p-hana", "p-luis", "p-beth", "p-kofi", "p-iris",
+    ];
+
+    private static void ApplySchedule(FrontDeskDb db)
     {
         if (db.Practices.Any()) return;
 

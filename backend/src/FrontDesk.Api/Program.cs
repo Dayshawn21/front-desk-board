@@ -72,13 +72,28 @@ else
     throw new InvalidOperationException($"Auth:Mode must be Demo or Cognito, not '{authMode}'.");
 }
 
+// ── Patient sign-in: the API's own accounts, whatever Auth:Mode is ──
+// (docs/specs/patient-auth-server.md). A separate scheme and policy: the
+// patient routes accept only a patient session, and a patient session never
+// carries the role and practice the staff routes need.
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, PatientSessionHandler>(PatientSessionHandler.SchemeName, null);
+// Sessions, reset links and rate limits run on the real clock, not Demo:Now.
+builder.Services.AddKeyedSingleton(SecurityClock.Key, TimeProvider.System);
+builder.Services.AddSingleton<PatientIpGate>();
+builder.Services.AddScoped<PatientLimits>();
+
 // Every /api route needs a signed-in staff member with a role and a practice.
 // Signed in without them (say, a Cognito user in no group): 403.
 builder.Services.AddAuthorizationBuilder().SetDefaultPolicy(new AuthorizationPolicyBuilder()
     .RequireAuthenticatedUser()
     .RequireClaim(ClaimTypes.Role)
     .RequireClaim(CurrentUser.PracticeClaim)
-    .Build());
+    .Build())
+    .AddPolicy(PatientSessionHandler.Policy, policy => policy
+        .AddAuthenticationSchemes(PatientSessionHandler.SchemeName)
+        .RequireAuthenticatedUser()
+        .RequireClaim(PatientSessionHandler.PatientClaim));
 
 // ── The API's description and its Swagger page (/swagger) ──
 builder.Services.AddApiDocs(cognito: authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase));
@@ -112,7 +127,7 @@ if (config.GetValue("Database:MigrateOnStartup", true))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<FrontDeskDb>();
     DatabaseSetup.Migrate(db);
-    Seed.Apply(db);
+    Seed.Apply(db, demoLogins: authMode.Equals("Demo", StringComparison.OrdinalIgnoreCase));
 }
 
 app.UseExceptionHandler();
@@ -125,6 +140,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
     .WithTags("Health").WithSummary("Is the API up? (no sign-in)");
 app.MapScheduleEndpoints();
+app.MapPatientEndpoints();
 app.MapApiDocs(cognito: authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase));
 
 app.Run();

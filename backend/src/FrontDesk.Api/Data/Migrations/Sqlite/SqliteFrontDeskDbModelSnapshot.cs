@@ -97,6 +97,39 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                     b.ToTable("Chairs");
                 });
 
+            modelBuilder.Entity("FrontDesk.Api.Domain.DemoEmail", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Link")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SentAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DemoEmails");
+                });
+
             modelBuilder.Entity("FrontDesk.Api.Domain.Fee", b =>
                 {
                     b.Property<string>("Id")
@@ -129,6 +162,47 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                     b.ToTable("Fees");
                 });
 
+            modelBuilder.Entity("FrontDesk.Api.Domain.LimitTry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash", "AtMs");
+
+                    b.ToTable("LimitTries");
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PasswordReset", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PatientId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("PasswordResets");
+                });
+
             modelBuilder.Entity("FrontDesk.Api.Domain.Patient", b =>
                 {
                     b.Property<string>("Id")
@@ -158,6 +232,52 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                     b.HasIndex("PracticeId");
 
                     b.ToTable("Patients");
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientAccount", b =>
+                {
+                    b.Property<string>("PatientId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PatientId");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("PatientAccounts");
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientSession", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastSeenAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PatientId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("PatientSessions");
                 });
 
             modelBuilder.Entity("FrontDesk.Api.Domain.Payment", b =>
@@ -287,6 +407,15 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("FrontDesk.Api.Domain.PasswordReset", b =>
+                {
+                    b.HasOne("FrontDesk.Api.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FrontDesk.Api.Domain.Patient", b =>
                 {
                     b.HasOne("FrontDesk.Api.Domain.Practice", null)
@@ -337,6 +466,24 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                         });
 
                     b.Navigation("Insurance");
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientAccount", b =>
+                {
+                    b.HasOne("FrontDesk.Api.Domain.Patient", null)
+                        .WithOne()
+                        .HasForeignKey("FrontDesk.Api.Domain.PatientAccount", "PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientSession", b =>
+                {
+                    b.HasOne("FrontDesk.Api.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FrontDesk.Api.Domain.Payment", b =>

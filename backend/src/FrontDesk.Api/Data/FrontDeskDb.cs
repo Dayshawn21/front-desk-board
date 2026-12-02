@@ -17,6 +17,13 @@ public abstract class FrontDeskDb(DbContextOptions options) : DbContext(options)
     public DbSet<Fee> Fees => Set<Fee>();
     public DbSet<Payment> Payments => Set<Payment>();
 
+    // Patient sign-in (docs/specs/patient-auth-server.md).
+    public DbSet<PatientAccount> PatientAccounts => Set<PatientAccount>();
+    public DbSet<PatientSession> PatientSessions => Set<PatientSession>();
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+    public DbSet<LimitTry> LimitTries => Set<LimitTry>();
+    public DbSet<DemoEmail> DemoEmails => Set<DemoEmail>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Fee>(e =>
@@ -90,6 +97,46 @@ public abstract class FrontDeskDb(DbContextOptions options) : DbContext(options)
             // the database refuses the second (UPDATE ... WHERE Version = old),
             // and the endpoint turns that into the same 409.
             e.Property(a => a.Version).IsConcurrencyToken();
+        });
+
+        // ── Patient sign-in. Email is stored lower-cased, so a plain unique
+        // index means "one account per email, any case" on both databases. ──
+        model.Entity<PatientAccount>(e =>
+        {
+            e.HasKey(a => a.PatientId);
+            e.HasOne<Patient>().WithOne().HasForeignKey<PatientAccount>(a => a.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => a.Email).IsUnique();
+            e.Property(a => a.Email).HasMaxLength(254);
+            e.Property(a => a.PasswordHash).HasMaxLength(200);
+        });
+
+        model.Entity<PatientSession>(e =>
+        {
+            e.HasKey(s => s.TokenHash);
+            e.HasOne<Patient>().WithMany().HasForeignKey(s => s.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => s.PatientId);
+            e.Property(s => s.TokenHash).HasMaxLength(64);
+        });
+
+        model.Entity<PasswordReset>(e =>
+        {
+            e.HasKey(r => r.TokenHash);
+            e.HasOne<Patient>().WithMany().HasForeignKey(r => r.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => r.PatientId);
+            e.Property(r => r.TokenHash).HasMaxLength(64);
+        });
+
+        model.Entity<LimitTry>(e =>
+        {
+            e.HasIndex(t => new { t.KeyHash, t.AtMs });
+            e.Property(t => t.KeyHash).HasMaxLength(64);
+        });
+
+        model.Entity<DemoEmail>(e =>
+        {
+            e.Property(m => m.To).HasMaxLength(254);
+            e.Property(m => m.Subject).HasMaxLength(200);
+            e.Property(m => m.Link).HasMaxLength(500);
         });
     }
 }

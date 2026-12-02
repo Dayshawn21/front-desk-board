@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { MyVisit } from '../../api/patientPortal'
+import type { MyVisit } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import { DEMO_DAY_LABEL } from '../../config'
 import { useBookMyVisit, useOpenTimes } from '../../hooks/usePatientSession'

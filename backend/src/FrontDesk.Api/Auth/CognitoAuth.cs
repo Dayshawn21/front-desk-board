@@ -47,6 +47,13 @@ public static class CognitoAuth
             };
             options.Events = new JwtBearerEvents
             {
+                // A patient session (fdp_…) is not a Cognito token: leave it
+                // to PatientSessionHandler instead of trying to validate it.
+                OnMessageReceived = context =>
+                {
+                    if (PatientSessionHandler.IsPatientToken(context.Request)) context.NoResult();
+                    return Task.CompletedTask;
+                },
                 OnTokenValidated = context =>
                 {
                     var principal = context.Principal!;
