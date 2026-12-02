@@ -113,7 +113,9 @@ sessions, reset links, outbox and limit counts, then reseeds; signed-in patients
 `src/api/patientServer.ts` the way `staffApi.ts` does; the pages import from it. The
 Vercel `/api/patient-sign-in` gate stays, called only on the mock path.
 
-**Rollout.** Merging deploys the API to Azure. The Azure app needs no new setting:
+**Rollout.** Merging deploys the API to Azure. Before that, the Azure app must already
+have `Demo__AllowSignIn=true` from #35 (as of this spec it doesn't, and the API answers
+503 until you add it); this change needs nothing beyond that. The Azure app needs no new setting:
 Demo mode (already set) turns on the seeded logins and inbox, and App Service on Linux
 already passes the client IP (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`, set by the
 platform; I'll check this against Microsoft's docs before coding and tell you if it
