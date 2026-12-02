@@ -3,7 +3,8 @@
 A scheduling board for the front desk of a **fictional** dental office: chairs as
 columns, patients moving from check-in to checkout, double-bookings flagged, and new
 visits booked with an optional AI assist. Built with React, TypeScript, Tailwind and
-TanStack Query, and tested with Vitest, Playwright and axe.
+TanStack Query, and tested with Vitest, Playwright and axe, with a
+[C# / ASP.NET Core API](#the-c-api) that enforces the same rules on a real server.
 
 [![CI](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml/badge.svg)](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml)
 
@@ -21,8 +22,8 @@ Everyone using it shares one database, so you may see other visitors' changes;
 that sleeps when idle, so the first load can take a moment.
 
 > **Fake data only.** Every patient, practice and provider is invented, and phone
-> numbers use the 555-01xx range reserved for fiction. Sign-in and the "server" are
-> browser mocks; see [what's real and what's mocked](#whats-real-and-whats-mocked).
+> numbers use the 555-01xx range reserved for fiction. In the main demo, sign-in and
+> the "server" are browser mocks; see [what's real and what's mocked](#whats-real-and-whats-mocked).
 
 **Watch the 68-second demo** (captions, no sound needed):
 
@@ -57,6 +58,50 @@ https://github.com/user-attachments/assets/c285bfa1-15a6-41fa-a3ff-a8b539812881
   someone else's check-in link reads "not found", the same as a link that doesn't exist.
 - **Accessibility built in.** Dialogs trap and return focus, tabs follow the ARIA
   pattern, and changes are announced. axe runs on every screen in both themes, in CI.
+
+## The C# API
+
+[`backend/`](backend/README.md) is the board's server in **C# on .NET 10**
+(ASP.NET Core minimal APIs and EF Core). It does on a real server what the
+browser mock does in the main demo, with one difference: the rules are
+**enforced**, so a request the board would never send still gets refused.
+
+**See it run:** the [C# demo](https://front-desk-board-csharp.vercel.app/) is the
+same board on this API, and the [Swagger page](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger)
+lets you call it yourself. Press Authorize and enter `u-okafor` (a provider), and a
+booking comes back 403.
+
+- **Rules on every request.** Sign-in (401), the role permissions (403), staying in
+  your own practice (403, or 404 for another practice's records), real workflow
+  steps only, opening hours, and no double-booking (409). The board's own rule
+  table is enforced here, not just used to hide buttons.
+  ([`ScheduleEndpoints.cs`](backend/src/FrontDesk.Api/Endpoints/ScheduleEndpoints.cs))
+- **No lost updates.** Each visit has a version that EF Core checks as a
+  concurrency token: a save based on an old copy changes nothing and gets a 409
+  with the current visit. Booking, moving and payments check and write inside one
+  serializable transaction, and tests fire 10 identical requests at once to prove
+  only one wins.
+- **Money in integer cents, from the server's own data.** The balance comes from
+  the fee list and the patient's plan on the server, never from what the browser
+  says is owed.
+- **Two databases, one model.** SQLite locally and on the free host, PostgreSQL in
+  AWS, each with its own EF Core migrations, applied at startup under a lock.
+- **Two sign-in modes.** Demo users by header, or real Amazon Cognito: JWT access
+  tokens checked against the pool's keys, with role and practice from Cognito
+  groups.
+- **Described by its own code.** ASP.NET Core's OpenAPI support builds the
+  description the Swagger page reads, from each endpoint's summary and response
+  types ([`ApiDocs.cs`](backend/src/FrontDesk.Api/ApiDocs.cs)).
+- **Tested against both databases.** 155 xUnit tests start the real app in memory
+  (`WebApplicationFactory`) and call it over HTTP. CI runs them on SQLite and on a
+  PostgreSQL 17 service.
+- **Deployable two ways, from scripts.** Free on Azure App Service (the C# demo),
+  or on AWS with ECS Express Mode, RDS PostgreSQL and Secrets Manager. Each has a
+  teardown script, and the AWS scripts have their own Pester tests in CI.
+  ([Deploying](backend/README.md#deploying-to-azure-free))
+
+Not ported yet: the patient pages and the AI route still use the mock and a
+Vercel function; [what's next](backend/README.md#whats-next) lists them.
 
 ## Try it in a minute
 
@@ -121,21 +166,25 @@ _Left: Move to… sits under the double-booking it fixes and offers the patient'
 
 - **Real:** the React app, the data layer, the workflow and permission rules, the
   tests, and two server routes. The AI route calls Claude with the key in a server
-  environment variable. The patient sign-in route limits tries per IP.
-- **Mocked:** the API is an in-browser mock stored in `localStorage`, shared between
-  tabs, with fake latency and switchable failures. Staff sign-in is "pick a user".
-  Patient accounts, passwords and sessions model a real server's rules but run in the
-  browser, so **they are not security**. Role permissions only hide buttons; a real
-  server would enforce them on every request. Fees and insurance plans are made up,
-  and payments are pretend: nothing is charged and no claim is sent.
+  environment variable. The patient sign-in route limits tries per IP. The
+  [C# API](#the-c-api) is a real server for the staff board, and the C# demo uses it.
+- **Mocked (in the main demo):** the API is an in-browser mock stored in
+  `localStorage`, shared between tabs, with fake latency and switchable failures.
+  Staff sign-in is "pick a user". Patient accounts, passwords and sessions model a
+  real server's rules but run in the browser, so **they are not security**. Role
+  permissions only hide buttons there; the C# API enforces them on every request.
+  Fees and insurance plans are made up, and payments are pretend: nothing is charged
+  and no claim is sent.
 
 The details, and what a real system would do instead, are in
 [What is mocked](docs/WHAT-IS-MOCKED.md).
 
 ## Quality
 
-- **648 unit and component tests** (Vitest and React Testing Library). The logic was
+- **675 unit and component tests** (Vitest and React Testing Library). The logic was
   built test-first, each feature as a failing-tests commit followed by the code.
+- **155 API tests** (xUnit, on SQLite and PostgreSQL) and **26 deploy-script tests**
+  (Pester); see [the C# API](#the-c-api).
 - **End-to-end tests** (Playwright): booking, check-in, the double-booking banner, the
   AI assist with its route faked (so CI never calls Claude), live updates between tabs,
   moving a visit out of a double-booking, recording a payment at checkout, and the
@@ -145,7 +194,8 @@ The details, and what a real system would do instead, are in
   phone and desktop; Performance is 96–100 (scores in [Performance](docs/PERFORMANCE.md#lighthouse)).
   CI holds the first three at 100 on 25 pages and board states, light and dark.
 - **CI** runs typecheck, lint, format check, unit tests, build, e2e and Lighthouse on
-  every push, and the 51-case AI eval on pull requests that change the prompt.
+  every push, the API tests on SQLite and PostgreSQL, the deploy-script tests, and the
+  51-case AI eval on pull requests that change the prompt.
 
 ## What I'd do next
 
