@@ -1,6 +1,6 @@
 # Patient sign-in and records on the server
 
-Status: draft
+Status: approved by Dayshawn Terry on 2026-12-01
 
 ## Why
 
@@ -49,21 +49,21 @@ Decisions (from the questions asked before this spec):
 **Endpoints** (all JSON; errors are problem details with the same messages the mock
 uses today, so the pages don't change):
 
-| Method and path                                    | Sign-in         | Does                                                                      |
-| -------------------------------------------------- | --------------- | ------------------------------------------------------------------------- |
-| `POST /api/patient/sign-up`                        | none            | New patient in the chosen practice + account; returns `{ token }`         |
-| `POST /api/patient/sign-in`                        | none            | Email + password; returns `{ token }`                                     |
-| `POST /api/patient/sign-out`                       | patient         | Ends this session; 204 (also 204 if it had already ended)                 |
-| `GET /api/patient/me?date=`                        | patient         | `MyAccount`: own details, own practice, own visits that day, with bills   |
-| `GET /api/patient/visits/{id}`                     | patient         | One own visit (the check-in link); someone else's or unknown: 404         |
-| `GET /api/patient/practices`                       | none            | Practice ids and names, for the sign-up and booking pickers               |
-| `GET /api/patient/practices/{id}/open-times?type=` | none            | Start and end times only, today, from now on                              |
-| `POST /api/patient/visits`                         | patient         | Book at own practice; server picks chair and end time                     |
-| `POST /api/patient/visits/{id}/check-in`           | patient         | Own checklist boxes and/or "I'm here"                                     |
-| `POST /api/patient/forgot-password`                | none            | Always 204; sends a link if the email has an account and isn't over limit |
-| `POST /api/patient/reset-password`                 | reset link      | New password; link works once, 30 minutes; ends every session             |
-| `POST /api/patient/change-password`                | patient         | Needs the current password; ends every other session                      |
-| `GET /api/patient/demo-inbox`                      | none, Demo only | The outbox, newest first                                                  |
+| Method and path                                       | Sign-in         | Does                                                                      |
+| ----------------------------------------------------- | --------------- | ------------------------------------------------------------------------- |
+| `POST /api/patient/sign-up`                           | none            | New patient in the chosen practice + account; returns `{ token }`         |
+| `POST /api/patient/sign-in`                           | none            | Email + password; returns `{ token }`                                     |
+| `POST /api/patient/sign-out`                          | patient         | Ends this session; 204 (also 204 if it had already ended)                 |
+| `GET /api/patient/me?date=`                           | patient         | `MyAccount`: own details, own practice, own visits that day, with bills   |
+| `GET /api/patient/visits/{id}`                        | patient         | One own visit (the check-in link); someone else's or unknown: 404         |
+| `GET /api/patient/practices`                          | none            | Practice ids and names, for the sign-up and booking pickers               |
+| `GET /api/patient/practices/{id}/open-times?minutes=` | none            | Start and end times only, today, from now on (30 or 60 minutes)           |
+| `POST /api/patient/visits`                            | patient         | Book at own practice; server picks chair and end time                     |
+| `POST /api/patient/visits/{id}/check-in`              | patient         | Own checklist boxes and/or "I'm here"                                     |
+| `POST /api/patient/forgot-password`                   | none            | Always 204; sends a link if the email has an account and isn't over limit |
+| `POST /api/patient/reset-password`                    | reset link      | New password; link works once, 30 minutes; ends every session             |
+| `POST /api/patient/change-password`                   | patient         | Needs the current password; ends every other session                      |
+| `GET /api/patient/demo-inbox`                         | none, Demo only | The outbox, newest first                                                  |
 
 The open-time finder (`src/lib/slots.ts` + `patientTimes`) is ported to C#
 (`Domain/OpenTimes.cs`) with the same cases as its Vitest tests, because the server
@@ -78,9 +78,10 @@ emails typed at the form aren't kept in clear:
 - 3 reset emails per address per 15 minutes; over it, still 204, nothing sent.
 - 5 wrong current passwords per patient per 15 minutes on change password.
 - Per IP: 20 tries per 15 minutes across sign-in, sign-up and forgot password,
-  using ASP.NET Core's rate limiter keyed on the client IP (in memory, per instance:
-  the Azure demo runs one instance; a shared store is a follow-up for more). 429 with
-  `Retry-After` and the same message as `server/signInGate.ts`.
+  keyed on the client IP: a C# port of `server/signInGate.ts` (in memory, per
+  instance: the Azure demo runs one instance; a shared store is a follow-up for more),
+  on the real clock below. 429 with `Retry-After` and the same message as
+  `server/signInGate.ts`. Signed-in requests don't count.
 
 Locked means as today: nothing is checked while locked, tries while locked aren't
 counted, and the 429 says how many minutes are left.
@@ -115,11 +116,22 @@ Vercel `/api/patient-sign-in` gate stays, called only on the mock path.
 
 **Rollout.** Merging deploys the API to Azure. Before that, the Azure app must already
 have `Demo__AllowSignIn=true` from #35 (as of this spec it doesn't, and the API answers
-503 until you add it); this change needs nothing beyond that. The Azure app needs no new setting:
-Demo mode (already set) turns on the seeded logins and inbox, and App Service on Linux
-already passes the client IP (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`, set by the
-platform; I'll check this against Microsoft's docs before coding and tell you if it
-isn't). The SQLite file at `/tmp` starts from the seed on each deploy, so sign-ups and
+503 until you add it). Demo mode (already set) turns on the seeded logins and inbox.
+
+_Corrected after approval:_ App Service on Linux does **not** turn on
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED` by itself (Microsoft's docs say to set it as an
+app setting). Without it every visitor reaches the API from Azure's front end address,
+so the per-IP limit would be one bucket for the whole demo: 20 sign-in tries per 15
+minutes site-wide. So the Azure app needs one more setting before merging (Azure's
+front end appends the visitor's address to `X-Forwarded-For`, and the API takes only
+that last entry, so a visitor can't spoof it), and `backend/deploy/azure/deploy.ps1`
+adds it for future runs:
+
+```powershell
+az webapp config appsettings set --name front-desk-api-d53f1b3c --resource-group front-desk-board --settings ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+```
+
+The SQLite file at `/tmp` starts from the seed on each deploy, so sign-ups and
 sessions on the C# demo are wiped by every merge, as visits are today. The
 `front-desk-board-csharp` Vercel project rebuilds from the same commit and switches its
 patient pages to the API; the main Vercel demo (no `VITE_API_URL`) is unchanged. For
