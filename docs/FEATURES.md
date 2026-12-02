@@ -121,6 +121,11 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   `Permissions-Policy` and `Cross-Origin-Opener-Policy`. `vite preview` and the
   Lighthouse server send the same headers, so the e2e tests and Lighthouse run under
   the policy (docs/specs/security-headers.md)
+- Keeping the C# demo's API awake: a scheduled GitHub Actions workflow
+  (`.github/workflows/keep-api-warm.yml`) calls the Azure API's `/health` every 10
+  minutes, so the Free-tier app rarely sleeps and visitors seldom wait on "Waking up
+  the server…". GitHub can run it late, so it's not a guarantee
+  (docs/specs/keep-api-warm.md)
 - Error boundary around the board: a crash while rendering shows "Something went
   wrong" with Try again and Reload instead of a blank page, moves focus to that
   message, and logs it (add `?crash` to the URL, then sign in, to see it). Errors a

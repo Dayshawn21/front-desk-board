@@ -358,8 +358,11 @@ for. From `backend/`, in PowerShell, signed in with `az login`:
 | **CORS**             | the C# demo's Vercel address and `http://localhost:5173` (`-SiteOrigins` to change)                   |
 
 What the Free tier means: the app sleeps after about 20 idle minutes and the
-next request wakes it (the board says "Waking up the server…" meanwhile), and
-it gets 60 CPU minutes a day. A new free subscription may have a Free-tier
+next request wakes it (the board says "Waking up the server…" meanwhile). The
+`Keep API warm` workflow calls `/health` every 10 minutes to stop that most of
+the time (GitHub can run it late), so the demo's data now lasts until the next
+deploy or restart rather than resetting on each wake. The app
+gets 60 CPU minutes a day. A new free subscription may have a Free-tier
 quota of 0 in some regions ("Operation cannot be completed without
 additional quota"); `westus3` worked when `centralus`, `eastus`, `eastus2`
 and `westus2` didn't.
