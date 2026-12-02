@@ -106,5 +106,17 @@ Describe 'deploy.ps1' {
 
             (Get-ContainerEnvironment)['Demo__AllowReset'] | Should -Be $expected
         }
+
+        # The API refuses to start in Demo mode without it (docs/specs/demo-sign-in-guard.md).
+        It 'Demo__AllowSignIn follows -Auth (<auth>)' -ForEach @(
+            @{ auth = $null; expected = 'true' }
+            @{ auth = 'Demo'; expected = 'true' }
+            @{ auth = 'Cognito'; expected = 'false' }
+        ) {
+            $parameters = if ($auth) { @{ Auth = $auth } } else { @{} }
+            Invoke-Deploy -Parameters $parameters
+
+            (Get-ContainerEnvironment)['Demo__AllowSignIn'] | Should -Be $expected
+        }
     }
 }
