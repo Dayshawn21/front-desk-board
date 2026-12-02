@@ -1,6 +1,6 @@
 # Patient sign-in and records on the server
 
-Status: approved by Dayshawn Terry on 2026-12-01
+Status: approved by Dayshawn Terry on 2026-12-01 | shipped in #37
 
 ## Why
 
