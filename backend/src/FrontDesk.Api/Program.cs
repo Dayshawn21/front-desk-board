@@ -115,7 +115,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
     .WithTags("Health").WithSummary("Is the API up? (no sign-in)");
 app.MapScheduleEndpoints();
-app.MapApiDocs();
+app.MapApiDocs(cognito: authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase));
 
 app.Run();
 
