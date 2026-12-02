@@ -70,6 +70,7 @@ Az webapp config appsettings set --name $app --resource-group $ResourceGroup --o
     'Database__Provider=Sqlite' `
     'ConnectionStrings__FrontDesk=Data Source=/tmp/frontdesk.db' `
     'Auth__Mode=Demo' `
+    'Demo__AllowSignIn=true' `
     'Demo__AllowReset=true' `
     'SCM_DO_BUILD_DURING_DEPLOYMENT=false' `
     @corsSettings

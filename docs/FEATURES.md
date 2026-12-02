@@ -15,7 +15,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
 - Roles: front desk / provider / office manager; actions a role can't take are
   hidden, and only the office manager can switch practices
 - Demo sign-in: pick one of three fake staff users; a reload keeps you signed in
-  (this tab only)
+  (this tab only). Against the C# API, demo sign-in runs only where it's turned on
+  (`Demo:AllowSignIn`: local runs, the tests, and the demo deploys); anywhere else the
+  API refuses to start in Demo mode, so a real server can't let anyone in by mistake
 - Account menu: shows name, job title, and practice, with Sign out (returns to the
   sign-in page and clears cached data); closes on Escape, outside click, or focus leaving
 - Dark mode: Light, Dark, or System (the default, follows the device) in the

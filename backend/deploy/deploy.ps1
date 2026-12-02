@@ -151,6 +151,8 @@ $environment = @(
     @{ name = 'Database__Provider'; value = 'Postgres' }
     @{ name = 'ConnectionStrings__FrontDesk'; value = "Host=$dbHost;Port=5432;Database=frontdesk;Username=frontdesk;SSL Mode=Require" }
     @{ name = 'Auth__Mode'; value = $Auth }
+    # The API refuses to start in Demo mode without this (Program.cs).
+    @{ name = 'Demo__AllowSignIn'; value = $(if ($Auth -eq 'Demo') { 'true' } else { 'false' }) }
     @{ name = 'Demo__AllowReset'; value = $(if ($AllowReset) { 'true' } else { 'false' }) }
 )
 if ($Auth -eq 'Cognito') {
