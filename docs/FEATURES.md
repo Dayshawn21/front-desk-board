@@ -112,6 +112,13 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   requests…", plus `Retry-After`), so one caller can't run up the API bill. On Vercel
   a firewall rule with the same limit is the durable one; the in-function count is a
   backup that lasts while an instance is warm (docs/AI-ASSIST.md)
+- Security headers on both Vercel sites (`vercel.json`): a Content-Security-Policy
+  that runs only the site's own scripts (plus the inline dark-mode script, by its
+  hash), sends requests only to the site and the Azure API, and stops other sites
+  framing the board; also `X-Frame-Options`, `nosniff`, `Referrer-Policy`,
+  `Permissions-Policy` and `Cross-Origin-Opener-Policy`. `vite preview` and the
+  Lighthouse server send the same headers, so the e2e tests and Lighthouse run under
+  the policy (docs/specs/security-headers.md)
 - Error boundary around the board: a crash while rendering shows "Something went
   wrong" with Try again and Reload instead of a blank page, moves focus to that
   message, and logs it (add `?crash` to the URL, then sign in, to see it). Errors a

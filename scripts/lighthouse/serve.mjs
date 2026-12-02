@@ -5,10 +5,12 @@
 //   - files in dist/ are served as they are;
 //   - "/" and the paths vercel.json rewrites get index.html;
 //   - POST /api/patient-sign-in answers 204, as the route does under its limit;
-//   - anything else is a plain 404.
+//   - anything else is a plain 404;
+//   - every response carries vercel.json's security headers.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { vercelHeaders } from '../vercelHeaders.mjs'
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -31,7 +33,10 @@ const isPagePath = (p) =>
 
 export function serve(distDir, port = 0) {
   const root = path.resolve(distDir)
+  const headers = vercelHeaders()
   const server = createServer(async (req, res) => {
+    for (const [key, value] of Object.entries(headers))
+      res.setHeader(key, value)
     const { pathname } = new URL(req.url, 'http://localhost')
     if (pathname === '/api/patient-sign-in' && req.method === 'POST') {
       res.writeHead(204).end()
