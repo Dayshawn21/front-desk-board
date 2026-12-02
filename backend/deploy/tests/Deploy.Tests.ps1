@@ -118,5 +118,16 @@ Describe 'deploy.ps1' {
 
             (Get-ContainerEnvironment)['Demo__AllowSignIn'] | Should -Be $expected
         }
+
+        # The patient per-IP limit must see the visitor, not the load balancer
+        # (docs/specs/patient-auth-server.md).
+        It 'trusts the load balancer''s X-Forwarded-For (<auth>)' -ForEach @(
+            @{ auth = 'Demo' }
+            @{ auth = 'Cognito' }
+        ) {
+            Invoke-Deploy -Parameters @{ Auth = $auth }
+
+            (Get-ContainerEnvironment)['ASPNETCORE_FORWARDEDHEADERS_ENABLED'] | Should -Be 'true'
+        }
     }
 }
