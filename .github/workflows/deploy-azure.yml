@@ -1,0 +1,80 @@
+# Ships the C# API to Azure App Service (the C# demo's server) after CI
+# passes on main, so the API and the Vercel sites stay on the same commit.
+#
+# Signs in to Azure with OpenID Connect: no password or secret is stored.
+# The Azure app "front-desk-board-github-deploy" trusts only this repo's main
+# branch, and can only manage the one web app (Website Contributor). Its ids
+# are repository variables: AZURE_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_SUBSCRIPTION_ID and AZURE_WEBAPP_NAME. App settings (CORS, the
+# database, sign-in mode) stay with backend/deploy/azure/deploy.ps1; this only
+# ships code.
+#
+# Each deploy restarts the app, so the demo's shared data goes back to the
+# seed. Run it by hand from the Actions tab (on main) after a settings change.
+
+name: Deploy API to Azure
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # the OIDC token Azure signs in with
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # After a CI run on main that passed (not one from a pull request), or by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC subject to
+    # ...:environment:<name>, which the Azure app doesn't trust.
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The commit CI tested, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the API (linux-x64)
+        run: >-
+          dotnet publish backend/src/FrontDesk.Api --configuration Release
+          --runtime linux-x64 --self-contained false --output publish
+
+      - name: Zip it
+        working-directory: publish
+        run: zip -qr ../api.zip .
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        run: >-
+          az webapp deploy --name "${{ vars.AZURE_WEBAPP_NAME }}"
+          --resource-group front-desk-board --src-path api.zip --type zip
+
+      - name: Wait for /health
+        run: |
+          url="https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/health"
+          for try in $(seq 1 30); do
+            if curl -fsS --max-time 30 "$url"; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$url didn't answer after the deploy"
+          exit 1

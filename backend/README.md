@@ -300,6 +300,21 @@ The C# demo is a second Vercel project, `front-desk-board-csharp`, built from
 this repository with `VITE_API_URL` set to the web app's address. **Fill in
 with AI** there needs the project's own `ANTHROPIC_API_KEY`.
 
+**Deploys after every merge.** When CI passes on `main`, the
+[Deploy API to Azure](../.github/workflows/deploy-azure.yml) workflow builds
+the API from the commit CI tested, uploads it, and waits for `/health`, so the
+API and both Vercel sites stay on the same commit. It also runs by hand from
+the Actions tab (on `main`). Each deploy restarts the app, which puts the
+demo's shared data back to the seed.
+
+It signs in to Azure with **OpenID Connect**, so no password or secret is
+stored anywhere. The Azure app `front-desk-board-github-deploy` trusts only
+GitHub Actions on this repository's `main` branch, and can only manage the one
+web app (the **Website Contributor** role on it). Its ids are repository
+variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+`AZURE_WEBAPP_NAME`). The workflow ships code only: settings such as CORS, the
+database and the sign-in mode stay with `deploy.ps1`.
+
 ## Deploying to AWS
 
 One script sets it all up, and one takes it all down. From `backend/`, in
