@@ -111,6 +111,43 @@ public sealed class ApiDocsTests : IDisposable
         Assert.Contains("swagger-ui", await response.Content.ReadAsStringAsync());
     }
 
+    // Swagger UI's settings, as the page serves them (in index.html or index.js).
+    private static async Task<string> PageSettings(ApiFactory factory)
+    {
+        var client = factory.As(null);
+        var html = await client.GetStringAsync("/swagger/index.html");
+        var js = await client.GetAsync("/swagger/index.js");
+        return html + (js.IsSuccessStatusCode ? await js.Content.ReadAsStringAsync() : "");
+    }
+
+    private static bool KeepsSignIn(string settings) =>
+        System.Text.RegularExpressions.Regex.IsMatch(settings, "\"persistAuthorization\"\\s*:\\s*true");
+
+    [Fact]
+    public async Task In_demo_mode_the_page_remembers_the_demo_user()
+    {
+        // Only a demo user id ("u-rosa") is kept, so a reload stays signed in.
+        Assert.True(KeepsSignIn(await PageSettings(_factory)));
+    }
+
+    [Fact]
+    public async Task In_cognito_mode_the_page_doesnt_keep_the_token_in_the_browser()
+    {
+        // Persisting would leave a real access token in localStorage after the
+        // page is closed, where any script on the API's origin could read it.
+        using var factory = new ApiFactory(new Dictionary<string, string>
+        {
+            ["Auth:Mode"] = "Cognito",
+            ["Cognito:Region"] = "us-east-2",
+            ["Cognito:UserPoolId"] = "us-east-2_Example",
+            ["Cognito:ClientId"] = "exampleclientid",
+        });
+        var settings = await PageSettings(factory);
+
+        Assert.Contains("swagger-ui", settings);
+        Assert.False(KeepsSignIn(settings));
+    }
+
     [Fact]
     public async Task The_api_address_opens_the_docs()
     {

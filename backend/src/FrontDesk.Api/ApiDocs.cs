@@ -67,7 +67,7 @@ public static class ApiDocs
 
     private const string SchemeName = "SignIn";
 
-    public static void MapApiDocs(this WebApplication app)
+    public static void MapApiDocs(this WebApplication app, bool cognito)
     {
         app.MapOpenApi(DocumentPath);
         app.UseSwaggerUI(options =>
@@ -75,7 +75,11 @@ public static class ApiDocs
             options.SwaggerEndpoint(DocumentPath, "Front Desk API v1");
             options.RoutePrefix = PagePath;
             options.DocumentTitle = "Front Desk API";
-            options.EnablePersistAuthorization(); // keep the demo user across reloads
+            // Demo: keep the demo user (just an id like "u-rosa") across reloads.
+            // Cognito: don't. Persisting writes the pasted access token to
+            // localStorage, where it outlives the page and any script on this
+            // origin can read it; a reload asks for it again instead.
+            if (!cognito) options.EnablePersistAuthorization();
             options.EnableTryItOutByDefault();
         });
         // The API has no page of its own, so its address opens the docs.

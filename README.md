@@ -92,7 +92,7 @@ booking comes back 403.
 - **Described by its own code.** ASP.NET Core's OpenAPI support builds the
   description the Swagger page reads, from each endpoint's summary and response
   types ([`ApiDocs.cs`](backend/src/FrontDesk.Api/ApiDocs.cs)).
-- **Tested against both databases.** 155 xUnit tests start the real app in memory
+- **Tested against both databases.** 157 xUnit tests start the real app in memory
   (`WebApplicationFactory`) and call it over HTTP. CI runs them on SQLite and on a
   PostgreSQL 17 service.
 - **Deployable two ways, from scripts.** Free on Azure App Service (the C# demo),
@@ -183,7 +183,7 @@ The details, and what a real system would do instead, are in
 
 - **675 unit and component tests** (Vitest and React Testing Library). The logic was
   built test-first, each feature as a failing-tests commit followed by the code.
-- **155 API tests** (xUnit, on SQLite and PostgreSQL) and **26 deploy-script tests**
+- **157 API tests** (xUnit, on SQLite and PostgreSQL) and **26 deploy-script tests**
   (Pester); see [the C# API](#the-c-api).
 - **End-to-end tests** (Playwright): booking, check-in, the double-booking banner, the
   AI assist with its route faked (so CI never calls Claude), live updates between tabs,

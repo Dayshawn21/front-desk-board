@@ -159,8 +159,10 @@ All of them need a signed-in user, except `/health`.
 same rules apply as from the board, so a provider booking a visit gets a 403.
 The page reads the OpenAPI description at `/openapi/v1.json`, built by
 ASP.NET Core's own OpenAPI support from the endpoints' summaries and response
-types (`ApiDocs.cs`). Under `-Auth Cognito`, Authorize takes an access token
-instead. Both are public: they describe the API, and every call still has to
+types (`ApiDocs.cs`). The demo user is remembered across reloads. Under
+`-Auth Cognito`, Authorize takes an access token instead, and the page doesn't
+remember it (it would stay in the browser's localStorage), so paste it again after
+a reload. Both are public: they describe the API, and every call still has to
 sign in.
 
 | Method  | Path                                                  | Does                                                                     |
