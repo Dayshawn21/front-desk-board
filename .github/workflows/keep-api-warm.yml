@@ -1,0 +1,42 @@
+# Keeps the C# demo's API awake. Azure's Free (F1) tier has no "Always On":
+# after about 20 idle minutes it unloads the app, and the next visitor waits
+# 20-60 seconds on "Waking up the server…". A /health call every 10 minutes
+# keeps it loaded most of the time (docs/specs/keep-api-warm.md).
+#
+# Not a guarantee: GitHub can start scheduled runs late, and pauses them after
+# 60 days with no activity in the repo (re-enable from the Actions tab).
+# Kept awake, the demo's shared data stays until the next deploy or restart
+# instead of resetting on each wake; "Reset demo data" still puts it back.
+
+name: Keep API warm
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+# A GET of a public endpoint: no token, no secrets, no Azure sign-in.
+permissions: {}
+
+concurrency:
+  group: keep-api-warm
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    # Forks, or before the Azure deploy exists: nothing to ping.
+    if: vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ping /health
+        run: |
+          url="https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/health"
+          # A sleeping app can take a minute or more to answer, so keep trying
+          # for about 2 minutes before calling it down.
+          for try in $(seq 1 12); do
+            if curl -fsS --max-time 30 "$url"; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$url didn't answer"
+          exit 1

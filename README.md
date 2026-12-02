@@ -19,7 +19,8 @@ The second demo is the same staff board talking to the
 every rule (permissions, workflow steps, double-bookings, conflicting edits).
 Everyone using it shares one database, so you may see other visitors' changes;
 **Reset demo data** in the account menu starts it over. It runs on a free host
-that sleeps when idle, so the first load can take a moment.
+that sleeps when idle; a scheduled ping keeps it awake most of the time, but the
+first load can still take a moment.
 
 > **Fake data only.** Every patient, practice and provider is invented, and phone
 > numbers use the 555-01xx range reserved for fiction. In the main demo, sign-in and
