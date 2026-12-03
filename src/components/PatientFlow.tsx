@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PHONE_QUERY, useMediaQuery } from '../hooks/useMediaQuery'
 import { roleLabel, typeLabel } from '../lib/display'
+import { formatDob } from '../lib/dob'
 import { findConflicts } from '../lib/overlap'
 import { formatTime, formatTimeRange } from '../lib/time'
 import {
@@ -150,6 +151,11 @@ export function PatientFlow({
                               {formatTimeRange(appt.start, appt.end)}
                             </span>
                           </div>
+                          {patient && (
+                            <p className="text-xs text-slate-700 tabular-nums">
+                              {formatDob(patient.dateOfBirth, day.date)}
+                            </p>
+                          )}
                           <p className="text-xs text-slate-700">
                             {typeLabel[appt.type]} · {chair}
                             {appt.status === 'scheduled'

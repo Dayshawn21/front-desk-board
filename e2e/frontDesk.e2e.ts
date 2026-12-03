@@ -28,7 +28,7 @@ test('front desk books a visit, then checks a patient in', async ({ page }) => {
   await expect(booking).toBeHidden()
   await expect(
     page.getByRole('button', {
-      name: /^Ana Diaz, Scheduled, Exam, 11:30 AM to 12:00 PM/,
+      name: /^Ana Diaz, Scheduled, DOB 03\/14\/1988 \(38\), Exam, 11:30 AM to 12:00 PM/,
     }),
   ).toBeVisible()
 

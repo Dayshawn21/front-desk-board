@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import type { MyBill } from '../../api/patientApi'
 import { formatCents } from '../../lib/billing'
+import { formatDobDate } from '../../lib/dob'
 import {
   canPatientCheckIn,
   patientStatusLabel,
@@ -129,6 +130,9 @@ function YourVisits({ session }: { session: PatientSession }) {
           Your account
         </h2>
         <p className="text-slate-700">Signed in as {patient.email}</p>
+        <p className="text-slate-700">
+          Date of birth: {formatDobDate(patient.dateOfBirth)}
+        </p>
         <a
           href={CHANGE_PASSWORD_PATH}
           className="self-start font-medium text-teal-800 underline underline-offset-2"

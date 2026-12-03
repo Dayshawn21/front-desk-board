@@ -2,8 +2,10 @@ import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 import { patientSignUp, patientUsesServer } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
+import { DEMO_DATE } from '../../config'
 import { usePatientSession } from '../../hooks/usePatientSession'
 import { usePatientPractices } from '../../hooks/useSchedule'
+import { MAX_AGE } from '../../lib/dob'
 import { PATIENT_HOME_PATH } from '../../lib/route'
 import { formatTimeRange } from '../../lib/time'
 import { rememberPatientToken } from '../../session/patientStorage'
@@ -34,6 +36,7 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [phone, setPhone] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const ids = useId()
@@ -78,7 +81,7 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
     event.preventDefault()
     if (signUp.isPending) return
     signUp.mutate(
-      { practiceId, firstName, lastName, phone, email, password },
+      { practiceId, firstName, lastName, phone, dateOfBirth, email, password },
       {
         onSuccess: ({ token }) => {
           rememberPatientToken(token)
@@ -219,6 +222,20 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
             maxLength={30}
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
+            className={INPUT}
+          />
+        </Field>
+        <Field id={`${ids}-dob`} label="Date of birth">
+          {/* The demo's today: no birthdays after it, none over 120 years before. */}
+          <input
+            id={`${ids}-dob`}
+            type="date"
+            autoComplete="bday"
+            required
+            min={`${Number(DEMO_DATE.slice(0, 4)) - MAX_AGE}${DEMO_DATE.slice(4)}`}
+            max={DEMO_DATE}
+            value={dateOfBirth}
+            onChange={(event) => setDateOfBirth(event.target.value)}
             className={INPUT}
           />
         </Field>

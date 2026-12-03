@@ -27,27 +27,40 @@ sending it to the AI booking assistant (the prompt doesn't change).
 ## Acceptance criteria
 
 1. Given the seed data, every seed patient has a valid `dateOfBirth`, and the mock
-   and C# seeds give each patient id the same one. _Test: `src/mocks/seed.test.ts` ›
-   "every patient has a date of birth"; `backend/.../Domain/SeedTests.cs`_
+   and C# seeds give each patient id the same one (both checked against one table).
+   _Test: `src/mocks/seed.test.ts` › "every patient has a date of birth";
+   `backend/.../Api/PatientDobTests.cs` › `The_schedule_returns_each_seed_patients_date_of_birth`,
+   `Every_seed_patient_has_one`_
 2. `formatDob('1988-03-14', '2026-11-17')` is `DOB 03/14/1988 (38)`; the age goes up
    on the birthday itself, not the day after; a Feb 29 birthday goes up on Mar 1 in a
    non-leap year; `null` is `DOB not on file`. _Test: `src/lib/dob.test.ts`_
 3. When staff open the check-in drawer for a visit, the patient's name is followed by
-   their DOB and age. _Test: `src/checkIn.test.tsx`_
-4. A visit card on the schedule and on Patient flow shows the DOB under the name, and
-   it's part of the card's accessible name. _Test: `src/patientFlow.test.tsx`,
-   `src/firstScreen.test.tsx`_
+   their DOB and age; the drawer is still named for the patient alone. _Test:
+   `src/patientDob.test.tsx` › "follows the name in the check-in drawer"_
+4. A visit card on the schedule shows the DOB under the name, and it's part of the
+   card's accessible name (after the status, in the order it's seen). The Patient flow
+   card shows it under the name; the button that opens the drawer stays the name.
+   _Test: `src/patientDob.test.tsx` › "is on the visit card in the schedule, and in its
+   name", "is on the Patient flow card"_
 5. Sign-up without a date of birth, with an impossible date (`2026-02-30`), a future
-   date, or one over 120 years ago is refused with a message by the field, in the mock
-   and with a 400 from the C# API; a valid one is saved on the new patient. _Test:
-   `src/patientSignUp.test.tsx`, `src/api/patientSignUp.test.ts`,
-   `backend/.../Api/PatientAuthTests.cs`_
-6. A signed-in patient's "My details" shows their date of birth, from both the mock
+   date, or one over 120 years ago is refused with "Enter your date of birth.", in the
+   mock and with a 400 from the C# API; a valid one is saved on the new patient. The
+   field is a date input with `autocomplete="bday"`, required, and `max` of today.
+   _Test: `src/patientSignUp.test.tsx`, `src/api/patientSignUp.test.ts`,
+   `backend/.../Api/PatientDobTests.cs` › `A_bad_date_of_birth_is_400_with_the_mocks_message`,
+   `The_edges_of_the_range_are_allowed`, `Sign_up_saves_the_date_of_birth`_
+6. A signed-in patient's "Your account" shows their date of birth, from both the mock
    and `GET /api/patient/me`. _Test: `src/patientSignIn.test.tsx`,
-   `backend/.../Api/PatientPortalTests.cs`_
-7. The schedule API (`GET` a practice's day) returns `dateOfBirth` on each patient.
-   _Test: `backend/.../Api/ScheduleApiTests.cs`_
-8. The check-in drawer with a DOB still passes axe. _Test: `e2e/a11y.e2e.ts`_
+   `src/patientSignUp.test.tsx` › "shows the date of birth on the new account",
+   `backend/.../Api/PatientDobTests.cs` › `A_signed_in_patient_sees_their_own_date_of_birth`_
+7. The schedule API (`GET` a practice's day) returns `dateOfBirth` on each patient,
+   and `null` for one with none on file. _Test: `backend/.../Api/PatientDobTests.cs`,
+   `src/patientDob.test.tsx` › "says \"not on file\" for a patient saved before dates
+   of birth"_
+8. The check-in drawer with a DOB still passes axe. _Test: `e2e/a11y.e2e.ts` ›
+   "check-in drawer"_
+9. The date of birth is a `date` column on PostgreSQL, nullable. _Test:
+   `backend/.../Api/DatabaseMappingTests.cs` › `A_date_of_birth_is_a_date_on_postgres`_
 
 ## Edge cases
 

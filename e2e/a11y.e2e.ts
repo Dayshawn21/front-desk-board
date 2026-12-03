@@ -414,6 +414,7 @@ test.describe('patient pages', () => {
       await page.getByLabel('First name').fill('Zoe')
       await page.getByLabel('Last name').fill('Quill')
       await page.getByLabel('Phone').fill('555-0199')
+      await page.getByLabel('Date of birth').fill('1991-04-23')
       await page.getByLabel('Email').fill('owen.hart@example.com')
       await page.getByLabel('Password').fill('correct horse')
       await page.getByRole('button', { name: 'Create account' }).click()

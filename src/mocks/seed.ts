@@ -119,6 +119,7 @@ function patient(
   practiceId: string,
   firstName: string,
   lastName: string,
+  dateOfBirth: string, // made up; same as backend/.../Data/Seed.cs
   insuranceProvider: string | null,
   remainingCents?: number, // default: the plan's whole annual maximum
 ): Patient {
@@ -134,36 +135,41 @@ function patient(
     firstName,
     lastName,
     phone,
+    dateOfBirth,
     insuranceProvider,
     insurance,
   }
 }
 
+const bluebird = 'Bluebird Dental'
+const acme = 'Acme Dental PPO'
+
 export const patients: Patient[] = [
   // Maple Street
   // Ana has only $60 of this year's benefit left, so she owes most of
   // today's cleaning (the annual maximum at work).
-  patient('p-ana', 'maple', 'Ana', 'Diaz', 'Bluebird Dental', 6_000),
-  patient('p-marcus', 'maple', 'Marcus', 'Bell', 'Acme Dental PPO', 30_000),
-  patient('p-grace', 'maple', 'Grace', 'Liu', 'Acme Dental PPO'),
-  patient('p-owen', 'maple', 'Owen', 'Hart', null),
-  patient('p-priya', 'maple', 'Priya', 'Shah', 'Bluebird Dental'),
-  patient('p-jon', 'maple', 'Jon', 'Kim', 'Acme Dental PPO'),
-  patient('p-lena', 'maple', 'Lena', 'Ortiz', null),
-  patient('p-sam', 'maple', 'Sam', 'Whitfield', 'Bluebird Dental'),
-  patient('p-tomas', 'maple', 'Tomás', 'Reyes', 'Acme Dental PPO'),
-  patient('p-nia', 'maple', 'Nia', 'Brooks', null),
-  patient('p-ravi', 'maple', 'Ravi', 'Menon', 'Bluebird Dental'),
-  patient('p-jade', 'maple', 'Jade', 'Ellis', 'Acme Dental PPO'),
-  patient('p-elena', 'maple', 'Elena', 'Park', 'Bluebird Dental'),
-  patient('p-dev', 'maple', 'Dev', 'Coleman', 'Acme Dental PPO', 0), // maximum reached
-  patient('p-marta', 'maple', 'Marta', 'Silva', null),
+  patient('p-ana', 'maple', 'Ana', 'Diaz', '1988-03-14', bluebird, 6_000),
+  patient('p-marcus', 'maple', 'Marcus', 'Bell', '1975-08-02', acme, 30_000),
+  // Grace's birthday is the demo day; Elena's is the day after.
+  patient('p-grace', 'maple', 'Grace', 'Liu', '1992-11-17', acme),
+  patient('p-owen', 'maple', 'Owen', 'Hart', '1969-01-30', null),
+  patient('p-priya', 'maple', 'Priya', 'Shah', '1990-06-21', bluebird),
+  patient('p-jon', 'maple', 'Jon', 'Kim', '1984-12-05', acme),
+  patient('p-lena', 'maple', 'Lena', 'Ortiz', '2015-04-09', null), // a child
+  patient('p-sam', 'maple', 'Sam', 'Whitfield', '1958-09-12', bluebird),
+  patient('p-tomas', 'maple', 'Tomás', 'Reyes', '1979-02-28', acme),
+  patient('p-nia', 'maple', 'Nia', 'Brooks', '2001-07-19', null),
+  patient('p-ravi', 'maple', 'Ravi', 'Menon', '1966-10-03', bluebird),
+  patient('p-jade', 'maple', 'Jade', 'Ellis', '1996-05-25', acme),
+  patient('p-elena', 'maple', 'Elena', 'Park', '1983-11-18', bluebird),
+  patient('p-dev', 'maple', 'Dev', 'Coleman', '1972-03-08', acme, 0), // maximum reached
+  patient('p-marta', 'maple', 'Marta', 'Silva', '1950-12-31', null),
   // Riverbend
-  patient('p-hana', 'riverbend', 'Hana', 'Sato', 'Bluebird Dental'),
-  patient('p-luis', 'riverbend', 'Luis', 'Moreno', 'Acme Dental PPO'),
-  patient('p-beth', 'riverbend', 'Beth', 'Carver', null),
-  patient('p-kofi', 'riverbend', 'Kofi', 'Mensah', 'Bluebird Dental'),
-  patient('p-iris', 'riverbend', 'Iris', 'Novak', 'Acme Dental PPO'),
+  patient('p-hana', 'riverbend', 'Hana', 'Sato', '1987-09-29', bluebird),
+  patient('p-luis', 'riverbend', 'Luis', 'Moreno', '1961-06-14', acme),
+  patient('p-beth', 'riverbend', 'Beth', 'Carver', '2008-02-29', null), // leap day
+  patient('p-kofi', 'riverbend', 'Kofi', 'Mensah', '1993-01-11', bluebird),
+  patient('p-iris', 'riverbend', 'Iris', 'Novak', '1999-08-08', acme),
 ]
 
 function checklist(done: Partial<CheckInChecklist> = {}): CheckInChecklist {
