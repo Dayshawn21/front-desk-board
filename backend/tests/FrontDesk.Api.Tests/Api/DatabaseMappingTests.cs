@@ -22,6 +22,17 @@ public class DatabaseMappingTests
         Assert.Equal("timestamp without time zone", column.GetColumnType());
     }
 
+    // A date only, never a timestamp: there's no time zone to shift a
+    // birthday by a day (docs/specs/patient-dob.md).
+    [Fact]
+    public void A_date_of_birth_is_a_date_on_postgres()
+    {
+        using var db = PostgresModel();
+        var column = db.Model.FindEntityType(typeof(FrontDesk.Api.Domain.Patient))!.FindProperty("DateOfBirth")!;
+        Assert.Equal("date", column.GetColumnType());
+        Assert.True(column.IsNullable);
+    }
+
     [Fact]
     public void The_app_starts_and_seeds_whichever_database_the_tests_use()
     {

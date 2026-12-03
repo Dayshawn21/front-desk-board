@@ -91,6 +91,7 @@ test('a new patient signs up, then books', async ({ page }) => {
   await page.getByLabel('First name').fill('Zoe')
   await page.getByLabel('Last name').fill('Quill')
   await page.getByLabel('Phone').fill('555-0199')
+  await page.getByLabel('Date of birth').fill('1991-04-23')
   await page.getByLabel('Email').fill('zoe.quill@example.com')
   await page.getByLabel('Password').fill('correct horse')
   await page.getByRole('button', { name: 'Create account' }).click()

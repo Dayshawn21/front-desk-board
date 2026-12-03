@@ -71,6 +71,7 @@ public static class Patients
         lastName = "Quinn",
         email,
         phone = "555-0199",
+        dateOfBirth = "1991-04-23",
         password,
     };
 
