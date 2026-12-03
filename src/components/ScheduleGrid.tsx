@@ -1,5 +1,6 @@
 import { labelCoveredByNow } from '../lib/nowLine'
 import { cancelReasonLabel, statusStyle, typeLabel } from '../lib/display'
+import { formatDob } from '../lib/dob'
 import { assignLanes } from '../lib/lanes'
 import { findConflicts } from '../lib/overlap'
 import {
@@ -267,6 +268,7 @@ export function ScheduleGrid({
             const start = toMinutes(appt.start)
             const end = toMinutes(appt.end)
             const name = `${patient.firstName} ${patient.lastName}`
+            const dob = formatDob(patient.dateOfBirth, day.date)
             const hasConflict = conflicts.has(appt.id)
             const late = now ? minutesLate(appt, now) : null
             const { lane, laneCount } = lanes.get(appt.id) ?? {
@@ -282,7 +284,7 @@ export function ScheduleGrid({
                 // Same words, same order as the visible card (WCAG 2.5.3,
                 // Label in Name), so voice control users can say what they
                 // see. axe checks this in e2e/a11y.e2e.ts.
-                aria-label={`${name}, ${status.label}, ${typeLabel[appt.type]}, ${formatTime(start)} to ${formatTime(end)}${late ? `, Late ${formatDuration(late)}` : ''}${hasConflict ? ', Overlaps another appointment' : ''}`}
+                aria-label={`${name}, ${status.label}, ${dob}, ${typeLabel[appt.type]}, ${formatTime(start)} to ${formatTime(end)}${late ? `, Late ${formatDuration(late)}` : ''}${hasConflict ? ', Overlaps another appointment' : ''}`}
                 className={`relative z-10 my-0.5 flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border px-2 py-1 text-left ${status.card} ${hasConflict ? 'ring-2 ring-red-600' : ''}`}
                 style={{
                   gridColumn: column,
@@ -301,6 +303,9 @@ export function ScheduleGrid({
                   >
                     {status.label}
                   </span>
+                </span>{' '}
+                <span className="truncate text-xs text-slate-700 tabular-nums">
+                  {dob}
                 </span>{' '}
                 <span className="truncate text-xs text-slate-700">
                   {typeLabel[appt.type]} · {formatTime(start)} to{' '}

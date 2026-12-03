@@ -103,6 +103,8 @@ describe('your visits', () => {
     expect(heading).toHaveFocus()
     expect(screen.getByText(/Hi Owen/)).toBeInTheDocument()
     expect(screen.getByText('Maple Street Dental')).toBeInTheDocument()
+    const account = screen.getByRole('region', { name: 'Your account' })
+    expect(account).toHaveTextContent('Date of birth: 01/30/1969')
 
     const visits = screen.getByRole('list', { name: 'Your visits today' })
     const items = within(visits).getAllByRole('listitem')

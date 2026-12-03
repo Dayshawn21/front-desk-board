@@ -10,7 +10,7 @@ namespace FrontDesk.Api.Endpoints;
 
 // ── Request bodies (the shapes src/api/patientServer.ts sends) ──
 
-public record PatientSignUpRequest(string? PracticeId, string? FirstName, string? LastName, string? Email, string? Phone, string? Password);
+public record PatientSignUpRequest(string? PracticeId, string? FirstName, string? LastName, string? Email, string? Phone, string? DateOfBirth, string? Password);
 
 public record PatientSignInRequest(string? Email, string? Password);
 
@@ -41,7 +41,7 @@ public record MyVisit(
     string Id, AppointmentType Type, DateTime Start, DateTime End, AppointmentStatus Status,
     string? Provider, MyChecklist Checklist, MyBill? Bill);
 
-public record MyDetails(string FirstName, string LastName, string Email, string Phone, string? InsuranceProvider);
+public record MyDetails(string FirstName, string LastName, string Email, string Phone, DateOnly? DateOfBirth, string? InsuranceProvider);
 
 public record MyAccount(MyDetails Patient, Practice Practice, List<MyVisit> Visits);
 
@@ -116,7 +116,7 @@ public static partial class PatientEndpoints
 
     private static async Task<IResult> SignUp(
         PatientSignUpRequest input, HttpContext http, FrontDeskDb db, PatientIpGate gate, IConfiguration config,
-        [FromKeyedServices(SecurityClock.Key)] TimeProvider clock)
+        [FromKeyedServices(SecurityClock.Key)] TimeProvider clock, TimeProvider demoClock)
     {
         if (gate.Attempt(http.Connection.RemoteIpAddress) is > 0 and var wait) return PatientIpGate.TooMany(wait);
 
@@ -138,6 +138,9 @@ public static partial class PatientEndpoints
         {
             return Problem(StatusCodes.Status400BadRequest, "Enter a phone number we can reach you on.");
         }
+        // The schedule's today (Demo:Now), like the mock's DEMO_DATE.
+        var dateOfBirth = DatesOfBirth.Parse(input.DateOfBirth, DateOnly.FromDateTime(demoClock.GetLocalNow().DateTime));
+        if (dateOfBirth is null) return Problem(StatusCodes.Status400BadRequest, DatesOfBirth.Problem);
         if (!EmailPattern().IsMatch(email) || email.Length > 254)
         {
             return Problem(StatusCodes.Status400BadRequest, "Enter an email like name@example.com.");
@@ -162,6 +165,7 @@ public static partial class PatientEndpoints
             FirstName = firstName,
             LastName = lastName,
             Phone = phone,
+            DateOfBirth = dateOfBirth,
             InsuranceProvider = null, // the desk adds it at the first visit
         });
         db.PatientAccounts.Add(new PatientAccount { PatientId = patientId, Email = email, PasswordHash = hash });
@@ -377,7 +381,7 @@ public static partial class PatientEndpoints
         var mine = new List<MyVisit>();
         foreach (var visit in visits) mine.Add(await ToMyVisit(db, patient, visit));
         return Results.Ok(new MyAccount(
-            new MyDetails(patient.FirstName, patient.LastName, email, patient.Phone, patient.InsuranceProvider),
+            new MyDetails(patient.FirstName, patient.LastName, email, patient.Phone, patient.DateOfBirth, patient.InsuranceProvider),
             practice,
             mine));
     }
