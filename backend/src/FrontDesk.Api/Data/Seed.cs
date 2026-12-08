@@ -150,13 +150,15 @@ public static class Seed
         };
 
         var phone = 0;
-        Patient P(string id, string practiceId, string first, string last, string? insurance, int? remainingCents = null, int priorBalanceCents = 0) => new()
+        // Dates of birth are made up, and the same as src/mocks/seed.ts.
+        Patient P(string id, string practiceId, string first, string last, string dob, string? insurance, int? remainingCents = null, int priorBalanceCents = 0) => new()
         {
             Id = id,
             PracticeId = practiceId,
             FirstName = first,
             LastName = last,
             Phone = $"555-01{++phone:D2}",
+            DateOfBirth = DateOnly.ParseExact(dob, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             InsuranceProvider = insurance,
             Insurance = Plan(insurance, remainingCents),
             PriorBalanceCents = priorBalanceCents,
@@ -165,28 +167,28 @@ public static class Seed
         db.Patients.AddRange(
             // Ana has only $60 of this year's benefit left, so she owes most
             // of today's cleaning (the annual maximum at work).
-            P("p-ana", "maple", "Ana", "Diaz", "Bluebird Dental", 6_000),
-            P("p-marcus", "maple", "Marcus", "Bell", "Acme Dental PPO", 30_000),
-            P("p-grace", "maple", "Grace", "Liu", "Acme Dental PPO"),
+            P("p-ana", "maple", "Ana", "Diaz", "1988-03-14", "Bluebird Dental", 6_000),
+            P("p-marcus", "maple", "Marcus", "Bell", "1975-08-02", "Acme Dental PPO", 30_000),
+            P("p-grace", "maple", "Grace", "Liu", "1992-11-17", "Acme Dental PPO"),
             // Owen, Sam, Jade and Iris still owe from earlier visits (the same
             // amounts as src/mocks/seed.ts): the huddle's "Balance due".
-            P("p-owen", "maple", "Owen", "Hart", null, priorBalanceCents: 8_500),
-            P("p-priya", "maple", "Priya", "Shah", "Bluebird Dental"),
-            P("p-jon", "maple", "Jon", "Kim", "Acme Dental PPO"),
-            P("p-lena", "maple", "Lena", "Ortiz", null),
-            P("p-sam", "maple", "Sam", "Whitfield", "Bluebird Dental", priorBalanceCents: 4_250),
-            P("p-tomas", "maple", "Tomás", "Reyes", "Acme Dental PPO"),
-            P("p-nia", "maple", "Nia", "Brooks", null),
-            P("p-ravi", "maple", "Ravi", "Menon", "Bluebird Dental"),
-            P("p-jade", "maple", "Jade", "Ellis", "Acme Dental PPO", priorBalanceCents: 12_000),
-            P("p-elena", "maple", "Elena", "Park", "Bluebird Dental"),
-            P("p-dev", "maple", "Dev", "Coleman", "Acme Dental PPO", 0), // maximum reached
-            P("p-marta", "maple", "Marta", "Silva", null),
-            P("p-hana", "riverbend", "Hana", "Sato", "Bluebird Dental"),
-            P("p-luis", "riverbend", "Luis", "Moreno", "Acme Dental PPO"),
-            P("p-beth", "riverbend", "Beth", "Carver", null),
-            P("p-kofi", "riverbend", "Kofi", "Mensah", "Bluebird Dental"),
-            P("p-iris", "riverbend", "Iris", "Novak", "Acme Dental PPO", priorBalanceCents: 6_000));
+            P("p-owen", "maple", "Owen", "Hart", "1969-01-30", null, priorBalanceCents: 8_500),
+            P("p-priya", "maple", "Priya", "Shah", "1990-06-21", "Bluebird Dental"),
+            P("p-jon", "maple", "Jon", "Kim", "1984-12-05", "Acme Dental PPO"),
+            P("p-lena", "maple", "Lena", "Ortiz", "2015-04-09", null),
+            P("p-sam", "maple", "Sam", "Whitfield", "1958-09-12", "Bluebird Dental", priorBalanceCents: 4_250),
+            P("p-tomas", "maple", "Tomás", "Reyes", "1979-02-28", "Acme Dental PPO"),
+            P("p-nia", "maple", "Nia", "Brooks", "2001-07-19", null),
+            P("p-ravi", "maple", "Ravi", "Menon", "1966-10-03", "Bluebird Dental"),
+            P("p-jade", "maple", "Jade", "Ellis", "1996-05-25", "Acme Dental PPO", priorBalanceCents: 12_000),
+            P("p-elena", "maple", "Elena", "Park", "1983-11-18", "Bluebird Dental"),
+            P("p-dev", "maple", "Dev", "Coleman", "1972-03-08", "Acme Dental PPO", 0), // maximum reached
+            P("p-marta", "maple", "Marta", "Silva", "1950-12-31", null),
+            P("p-hana", "riverbend", "Hana", "Sato", "1987-09-29", "Bluebird Dental"),
+            P("p-luis", "riverbend", "Luis", "Moreno", "1961-06-14", "Acme Dental PPO"),
+            P("p-beth", "riverbend", "Beth", "Carver", "2008-02-29", null),
+            P("p-kofi", "riverbend", "Kofi", "Mensah", "1993-01-11", "Bluebird Dental"),
+            P("p-iris", "riverbend", "Iris", "Novak", "1999-08-08", "Acme Dental PPO", priorBalanceCents: 6_000));
 
         var allDone = new CheckInChecklist
         {

@@ -17,6 +17,7 @@ const patient = (id: string, priorBalanceCents = 0): Patient => ({
   firstName: id,
   lastName: 'Test',
   phone: '555-0100',
+  dateOfBirth: null,
   insuranceProvider: null,
   insurance: null, // self-pay: the patient owes the whole fee
   priorBalanceCents,

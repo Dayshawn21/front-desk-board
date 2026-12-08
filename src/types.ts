@@ -31,6 +31,9 @@ export type Patient = {
   firstName: string
   lastName: string
   phone: string // fake 555 numbers only
+  // "YYYY-MM-DD", made up. null = not on file (a patient saved before dates
+  // of birth were asked for). See src/lib/dob.ts.
+  dateOfBirth: string | null
   insuranceProvider: string | null // null = self-pay / not on file
   insurance: InsuranceCoverage | null // the plan's made-up terms; null = self-pay
   // What the patient still owes from earlier visits, in cents (made up).

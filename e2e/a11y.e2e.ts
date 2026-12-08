@@ -62,7 +62,10 @@ test.describe('signed in', () => {
 
   test('check-in drawer', async ({ page }) => {
     await page.getByRole('button', { name: /^Lena Ortiz,/ }).click()
-    await expect(page.getByRole('dialog', { name: /Lena Ortiz/ })).toBeVisible()
+    const drawer = page.getByRole('dialog', { name: /Lena Ortiz/ })
+    await expect(drawer).toBeVisible()
+    // Checked with the date of birth showing (Lena is 11 on the demo day).
+    await expect(drawer.getByText('DOB 04/09/2015 (11)')).toBeVisible()
     await expectNoViolations(page)
   })
 
@@ -411,6 +414,7 @@ test.describe('patient pages', () => {
       await page.getByLabel('First name').fill('Zoe')
       await page.getByLabel('Last name').fill('Quill')
       await page.getByLabel('Phone').fill('555-0199')
+      await page.getByLabel('Date of birth').fill('1991-04-23')
       await page.getByLabel('Email').fill('owen.hart@example.com')
       await page.getByLabel('Password').fill('correct horse')
       await page.getByRole('button', { name: 'Create account' }).click()

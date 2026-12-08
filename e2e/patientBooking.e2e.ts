@@ -31,7 +31,8 @@ test('a patient books online and the visit appears on the front desk board', asy
 
   await expect(
     board.getByRole('button', {
-      name: /^Grace Liu, Not confirmed, Exam, 11:30 AM to 12:00 PM/,
+      // Grace's birthday is the demo day: 34 today.
+      name: /^Grace Liu, Not confirmed, DOB 11\/17\/1992 \(34\), Exam, 11:30 AM to 12:00 PM/,
     }),
   ).toBeVisible()
 })
@@ -91,6 +92,7 @@ test('a new patient signs up, then books', async ({ page }) => {
   await page.getByLabel('First name').fill('Zoe')
   await page.getByLabel('Last name').fill('Quill')
   await page.getByLabel('Phone').fill('555-0199')
+  await page.getByLabel('Date of birth').fill('1991-04-23')
   await page.getByLabel('Email').fill('zoe.quill@example.com')
   await page.getByLabel('Password').fill('correct horse')
   await page.getByRole('button', { name: 'Create account' }).click()

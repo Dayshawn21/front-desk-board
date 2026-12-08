@@ -12,7 +12,7 @@ describe('late visits', () => {
 
     const priya = await screen.findByRole('button', { name: /^priya shah,/i })
     expect(priya).toHaveAccessibleName(
-      'Priya Shah, Confirmed, Cleaning, 8:00 AM to 9:00 AM, Late 1h 40m',
+      'Priya Shah, Confirmed, DOB 06/21/1990 (36), Cleaning, 8:00 AM to 9:00 AM, Late 1h 40m',
     )
     expect(priya).toHaveTextContent('Late 1h 40m')
     // Lena Ortiz is due at 9:45: not late. Jon Kim has arrived.

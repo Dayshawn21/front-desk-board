@@ -16,7 +16,11 @@ function openAt(path: string) {
 
 async function fillIn(
   user: ReturnType<typeof userEvent.setup>,
-  { email = 'zoe.quill@example.com', password = 'correct horse' } = {},
+  {
+    email = 'zoe.quill@example.com',
+    password = 'correct horse',
+    dob = '1991-04-23',
+  } = {},
 ) {
   await user.click(
     await screen.findByRole('radio', { name: /Riverbend Family Dental/ }),
@@ -24,6 +28,7 @@ async function fillIn(
   await user.type(screen.getByLabelText('First name'), 'Zoe')
   await user.type(screen.getByLabelText('Last name'), 'Quill')
   await user.type(screen.getByLabelText('Phone'), '555-0199')
+  await user.type(screen.getByLabelText('Date of birth'), dob)
   await user.type(screen.getByLabelText('Email'), email)
   await user.type(screen.getByLabelText('Password'), password)
 }
@@ -47,6 +52,11 @@ describe('patient sign-up', () => {
       'family-name',
     )
     expect(screen.getByLabelText('Phone')).toHaveAttribute('type', 'tel')
+    const dob = screen.getByLabelText('Date of birth')
+    expect(dob).toHaveAttribute('type', 'date')
+    expect(dob).toHaveAttribute('autocomplete', 'bday')
+    expect(dob).toBeRequired()
+    expect(dob).toHaveAttribute('max', '2026-11-17') // no future dates
     expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email')
     const password = screen.getByLabelText('Password')
     expect(password).toHaveAttribute('type', 'password')
@@ -138,6 +148,26 @@ describe('patient sign-up', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Enter an email like name@example.com.',
     )
+  })
+
+  it('refuses a date of birth in the future', async () => {
+    const { user } = openAt('/patient/sign-up')
+    await fillIn(user, { dob: '2030-01-01' })
+    // Skip the browser's own max= check, as a script or an old browser
+    // might; the server's check still stops it.
+    screen.getByLabelText('Date of birth').removeAttribute('max')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter your date of birth.',
+    )
+  })
+
+  it('shows the date of birth on the new account', async () => {
+    const { user } = openAt('/patient/sign-up')
+    await fillIn(user)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Your visits' })
+    expect(screen.getByText('Date of birth: 04/23/1991')).toBeInTheDocument()
   })
 
   it('is linked from the sign-in form', async () => {

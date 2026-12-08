@@ -59,12 +59,12 @@ describe('confirmation badge', () => {
 
     expect(
       screen.getByRole('button', {
-        name: 'Owen Hart, Not confirmed, Filling, 11:15 AM to 12:00 PM',
+        name: 'Owen Hart, Not confirmed, DOB 01/30/1969 (57), Filling, 11:15 AM to 12:00 PM',
       }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Grace Liu, Confirmed, Exam, 10:30 AM to 11:00 AM',
+        name: 'Grace Liu, Confirmed, DOB 11/17/1992 (34), Exam, 10:30 AM to 11:00 AM',
       }),
     ).toBeInTheDocument()
   })

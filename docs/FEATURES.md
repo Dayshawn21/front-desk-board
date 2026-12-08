@@ -25,6 +25,14 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   card because the button goes away
 - Patient flow tab: Expected → Arrived → In chair → Checked out, with one-click
   status changes
+- Dates of birth: every patient has a made-up one, shown beside the name on the
+  schedule card (and in its accessible name), the Patient flow card and the check-in
+  drawer as `DOB 03/14/1988 (38)`, so the desk can tell two patients apart and check
+  who someone is. The age is counted on the demo's today, counting the birthday
+  itself (a Feb 29 birthday moves to Mar 1 in other years). Upgrading a demo
+  database fills in the seed patients' dates; a patient who signed up before dates
+  of birth were asked shows "DOB not on file". Stored as a date only (`date` on
+  PostgreSQL), so no time zone can move it a day
 - Roles: front desk / provider / office manager; actions a role can't take are
   hidden, and only the office manager can switch practices
 - Demo sign-in: pick one of three fake staff users; a reload keeps you signed in
@@ -176,7 +184,8 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   every patient out ("Please sign in again"). Focus moves to the new heading on
   sign-in and sign-out
 - Patient sign-up (`/patient/sign-up`, linked from the sign-in form): office (with
-  today's hours), first and last name, phone, email, and a password of at least 8
+  today's hours), first and last name, phone, date of birth (not after today, not
+  over 120 years ago), email, and a password of at least 8
   characters, with the browser's autocomplete hints (`new-password` and so on). The
   mock server trims and checks each field and says what to fix, refuses an email
   that already has an account ("Sign in instead"), stores a salted PBKDF2 hash of
