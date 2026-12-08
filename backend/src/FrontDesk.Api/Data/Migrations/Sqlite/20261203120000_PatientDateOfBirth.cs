@@ -16,6 +16,10 @@ namespace FrontDesk.Api.Data.Migrations.Sqlite
                 table: "Patients",
                 type: "TEXT",
                 nullable: true);
+
+            // Seed patients already in the database get the seed's dates;
+            // patients who signed themselves up stay blank (SeedDatesOfBirth.cs).
+            SeedDatesOfBirth.Backfill(migrationBuilder);
         }
 
         /// <inheritdoc />

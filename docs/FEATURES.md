@@ -16,8 +16,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   schedule card (and in its accessible name), the Patient flow card and the check-in
   drawer as `DOB 03/14/1988 (38)`, so the desk can tell two patients apart and check
   who someone is. The age is counted on the demo's today, counting the birthday
-  itself (a Feb 29 birthday moves to Mar 1 in other years). A patient saved before
-  dates of birth shows "DOB not on file". Stored as a date only (`date` on
+  itself (a Feb 29 birthday moves to Mar 1 in other years). Upgrading a demo
+  database fills in the seed patients' dates; a patient who signed up before dates
+  of birth were asked shows "DOB not on file". Stored as a date only (`date` on
   PostgreSQL), so no time zone can move it a day
 - Roles: front desk / provider / office manager; actions a role can't take are
   hidden, and only the office manager can switch practices
