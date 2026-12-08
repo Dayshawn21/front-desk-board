@@ -6,7 +6,8 @@ import type {
   Payment,
   ScheduleDay,
 } from '../types'
-import { huddleSummary, openGaps } from './huddle'
+import { huddleSummary, MIN_OPEN_MINUTES, openGaps } from './huddle'
+import { findOpenSlots } from './slots'
 
 // A small made-up day: 8:00 to 12:00, two chairs. All data is fake.
 
@@ -174,15 +175,56 @@ describe('openGaps', () => {
     expect(openGaps(day, '2026-11-17T12:30:00')).toEqual([])
   })
 
-  it('treats cancelled and no-show time as free', () => {
+  it('treats cancelled time as free', () => {
     const day = makeDay(
       [
         visit('ana', 'c1', '08:00', '12:00', 'cancelled'),
-        visit('ben', 'c2', '08:00', '12:00', 'no-show'),
+        visit('ben', 'c2', '08:00', '12:00'),
       ],
       [patient('ana'), patient('ben')],
     )
-    expect(openGaps(day, BEFORE_OPEN).map((g) => g.minutes)).toEqual([240, 240])
+    expect(openGaps(day, BEFORE_OPEN)).toEqual([
+      { chairId: 'c1', start: '08:00', end: '12:00', minutes: 240 },
+    ])
+  })
+
+  // Booking (findOpenSlots, the mock server and the C# API) only frees a
+  // chair when a visit is cancelled, and the grid keeps a no-show's card.
+  // The huddle follows that rule, so it never shows an opening the desk
+  // can't book.
+  it('keeps a no-show in its chair, as booking does', () => {
+    const day = makeDay(
+      [
+        visit('ana', 'c1', '08:00', '12:00', 'no-show'),
+        visit('ben', 'c2', '08:00', '12:00'),
+      ],
+      [patient('ana'), patient('ben')],
+    )
+    expect(openGaps(day, BEFORE_OPEN)).toEqual([])
+  })
+
+  it('only shows openings that booking offers', () => {
+    const day = makeDay(
+      [
+        visit('ana', 'c1', '08:00', '09:00'),
+        visit('ben', 'c1', '09:00', '10:30', 'no-show'), // after ana
+        visit('cy', 'c2', '08:30', '09:30', 'cancelled'),
+        visit('di', 'c2', '10:00', '11:00', 'scheduled'),
+      ],
+      ['ana', 'ben', 'cy', 'di'].map((id) => patient(id)),
+    )
+    const gaps = openGaps(day, BEFORE_OPEN)
+    expect(gaps.length).toBeGreaterThan(0)
+    for (const gap of gaps) {
+      const [offered] = findOpenSlots(day, {
+        durationMinutes: MIN_OPEN_MINUTES,
+        chairId: gap.chairId,
+        earliest: gap.start,
+        latest: gap.end,
+        limit: 1,
+      })
+      expect(offered?.start).toBe(`2026-11-17T${gap.start}:00`)
+    }
   })
 
   it('merges double-booked visits into one busy stretch', () => {
