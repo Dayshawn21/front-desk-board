@@ -49,7 +49,7 @@ Everything here is fake data. Live demo: https://front-desk-board.vercel.app/ ([
    page) and choose **Maple Street Dental**. Sign in as a patient
    (`grace.liu@example.com`, password `demo1234`), then pick a visit type and a time,
    and book. The visit appears
-   on the board in the first tab, as Scheduled, without a reload. **Reset demo data** in
+   on the board in the first tab, as Not confirmed, without a reload. **Reset demo data** in
    the account menu starts over.
 7. Patient check-in: on the board, open **Ravi Menon** (10:15) and press **Open
    check-in page** (or **Copy link**). The link alone shows nothing: sign in as Ravi

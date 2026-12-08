@@ -11,6 +11,11 @@
 - **Act on cancel reasons and no-shows.** They're recorded now; next would be a
   late-cancel fee or a text to the patient (at which point Undo can't reverse
   everything, so the confirm step would say what will be sent), and a no-show report.
+- **Collect earlier balances.** The huddle shows who owes from earlier visits, but a
+  payment can only be recorded against today's visit, so a prior balance never goes
+  down. Next: a patient account (balance, payments against it) that checkout and the
+  huddle share. A confirmation call log (who was called, voicemail, texted) would
+  turn "Not confirmed" into a list the desk can work through.
 - **Drag on the schedule.** "Move to…" in the check-in drawer moves a visit today, with
   Undo and the server re-check. Next: drag down a column to pick a time range, and drag
   a visit onto a new time, calling the same move. The drawer stays the way that needs

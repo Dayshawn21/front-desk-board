@@ -140,7 +140,7 @@ describe('booking a visit', () => {
     )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(
-      await screen.findAllByRole('button', { name: /ana diaz/i }),
+      await screen.findAllByRole('button', { name: /^ana diaz,/i }),
     ).toHaveLength(2) // her 8:00 cleaning and the new exam
   })
 

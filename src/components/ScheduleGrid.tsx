@@ -1,6 +1,6 @@
+import { formatDob } from '../lib/dob'
 import { labelCoveredByNow } from '../lib/nowLine'
 import { cancelReasonLabel, statusStyle, typeLabel } from '../lib/display'
-import { formatDob } from '../lib/dob'
 import { assignLanes } from '../lib/lanes'
 import { findConflicts } from '../lib/overlap'
 import {
@@ -11,13 +11,18 @@ import {
   toMinutes,
 } from '../lib/time'
 import { minutesLate } from '../lib/workflow'
-import type { Appointment, ScheduleDay } from '../types'
+import type { Appointment, AppointmentStatus, ScheduleDay } from '../types'
 import { useState } from 'react'
 import { PHONE_QUERY, useMediaQuery } from '../hooks/useMediaQuery'
 import { LateNote } from './LateNote'
 import { Segmented } from './Segmented'
 
 const SLOT_MINUTES = 15
+// Shortest visit whose card fits the Confirm row (24px button + 4px) under
+// the name, date of birth and visit type (about 62px). A 30-minute card has
+// about 58px inside its border, so the row would squeeze the details to
+// nothing; 45 minutes has about 90px. e2e/huddle.e2e.ts measures it.
+const CONFIRM_MIN_MINUTES = 45
 const ROW_PX = 32
 const HEADER_PX = 48
 
@@ -27,6 +32,9 @@ type ScheduleGridProps = {
   onSelectAppointment?: (id: string) => void
   // When set, empty future spots can be clicked to start a booking there.
   onSelectSlot?: (chairId: string, time: string) => void
+  // When set (the role may confirm), unconfirmed cards get a Confirm button.
+  onConfirm?: (id: string) => void
+  savingId?: string | null // the visit being saved, so its button waits
 }
 
 export function ScheduleGrid({
@@ -34,6 +42,8 @@ export function ScheduleGrid({
   now,
   onSelectAppointment,
   onSelectSlot,
+  onConfirm,
+  savingId = null,
 }: ScheduleGridProps) {
   const open = toMinutes(day.practice.openTime)
   const close = toMinutes(day.practice.closeTime)
@@ -160,6 +170,7 @@ export function ScheduleGrid({
                 aria-hidden="true"
                 className={`size-3 rounded-sm border ${statusStyle[status].card}`}
               />
+              <StatusIcon status={status} />
               {statusStyle[status].label}
             </li>
           ))}
@@ -276,16 +287,23 @@ export function ScheduleGrid({
               laneCount: 1,
             }
 
+            // The Confirm button takes a row of its own, so only cards with
+            // room for it and the patient's details get one; shorter visits
+            // are confirmed from their drawer (see CONFIRM_MIN_MINUTES).
+            const showConfirm =
+              onConfirm !== undefined &&
+              appt.status === 'scheduled' &&
+              end - start >= CONFIRM_MIN_MINUTES
+
             return (
-              <button
-                onClick={() => onSelectAppointment?.(appt.id)}
+              // The wrapper is the visible card. The card itself and the
+              // Confirm button are siblings inside it: a button can't hold
+              // another button (invalid HTML, and screen readers can't
+              // reach the inner one reliably).
+              <div
                 key={appt.id}
-                type="button"
-                // Same words, same order as the visible card (WCAG 2.5.3,
-                // Label in Name), so voice control users can say what they
-                // see. axe checks this in e2e/a11y.e2e.ts.
-                aria-label={`${name}, ${status.label}, ${dob}, ${typeLabel[appt.type]}, ${formatTime(start)} to ${formatTime(end)}${late ? `, Late ${formatDuration(late)}` : ''}${hasConflict ? ', Overlaps another appointment' : ''}`}
-                className={`relative z-10 my-0.5 flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border px-2 py-1 text-left ${status.card} ${hasConflict ? 'ring-2 ring-red-600' : ''}`}
+                data-visit={appt.id}
+                className={`relative z-10 my-0.5 flex min-w-0 flex-col rounded-lg border ${status.card} ${hasConflict ? 'ring-2 ring-red-600' : ''}`}
                 style={{
                   gridColumn: column,
                   gridRow: `${rowFor(start)} / ${rowFor(end)}`,
@@ -294,44 +312,85 @@ export function ScheduleGrid({
                   marginLeft: `calc(${(100 * lane) / laneCount}% + 2px)`,
                 }}
               >
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[13px] font-semibold">
-                    {name}
-                  </span>{' '}
-                  <span
-                    className={`ml-auto shrink-0 rounded-full px-1.5 text-[11px] font-semibold ${status.pill}`}
-                  >
-                    {status.label}
-                  </span>
-                </span>{' '}
-                <span className="truncate text-xs text-slate-700 tabular-nums">
-                  {dob}
-                </span>{' '}
-                <span className="truncate text-xs text-slate-700">
-                  {typeLabel[appt.type]} · {formatTime(start)} to{' '}
-                  {formatTime(end)}
-                </span>{' '}
-                {late && <LateNote minutes={late} />}{' '}
-                {hasConflict && (
-                  <span className="flex items-center gap-1 text-xs font-semibold text-red-700">
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
+                <button
+                  onClick={() => onSelectAppointment?.(appt.id)}
+                  type="button"
+                  data-card-button
+                  // Same words, same order as the visible card (WCAG 2.5.3,
+                  // Label in Name), so voice control users can say what they
+                  // see. axe checks this in e2e/a11y.e2e.ts.
+                  aria-label={`${name}, ${status.label}, ${dob}, ${typeLabel[appt.type]}, ${formatTime(start)} to ${formatTime(end)}${late ? `, Late ${formatDuration(late)}` : ''}${hasConflict ? ', Overlaps another appointment' : ''}`}
+                  // The card clips its own text; the wrapper doesn't clip,
+                  // so the focus ring (drawn just outside) stays visible.
+                  className="flex min-h-0 min-w-0 flex-1 flex-col gap-0.5 overflow-hidden rounded-lg px-2 py-1 text-left"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[13px] font-semibold">
+                      {name}
+                    </span>{' '}
+                    <span
+                      className={`ml-auto flex shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold ${status.pill}`}
                     >
-                      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-                      <path d="M12 9v4" />
-                    </svg>
-                    Overlaps
-                  </span>
+                      <StatusIcon status={appt.status} />
+                      {status.label}
+                    </span>
+                  </span>{' '}
+                  <span className="truncate text-xs text-slate-700 tabular-nums">
+                    {dob}
+                  </span>{' '}
+                  <span className="truncate text-xs text-slate-700">
+                    {typeLabel[appt.type]} · {formatTime(start)} to{' '}
+                    {formatTime(end)}
+                  </span>{' '}
+                  {late && <LateNote minutes={late} />}{' '}
+                  {hasConflict && (
+                    <span className="flex items-center gap-1 text-xs font-semibold text-red-700">
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+                        <path d="M12 9v4" />
+                      </svg>
+                      Overlaps
+                    </span>
+                  )}
+                </button>
+                {showConfirm && (
+                  <div className="flex shrink-0 justify-end px-1 pb-1">
+                    <button
+                      type="button"
+                      // Starts with the visible word (Label in Name), then
+                      // says whose visit, since every card has one.
+                      aria-label={`Confirm ${name}, ${formatTime(start)}`}
+                      disabled={savingId === appt.id}
+                      onClick={(e) => {
+                        // This button goes away once the visit is
+                        // confirmed. Move focus to the card first, so
+                        // keyboard users aren't dropped at the top of the page.
+                        e.currentTarget
+                          .closest('[data-visit]')
+                          ?.querySelector<HTMLButtonElement>(
+                            '[data-card-button]',
+                          )
+                          ?.focus()
+                        onConfirm(appt.id)
+                      }}
+                      // h-6 = 24px: the WCAG 2.2 AA minimum target size.
+                      className="h-6 rounded-md border border-blue-500 bg-white px-2 text-xs font-semibold text-blue-900 hover:bg-blue-50 disabled:opacity-60"
+                    >
+                      Confirm
+                    </button>
+                  </div>
                 )}
-              </button>
+              </div>
             )
           })}
 
@@ -355,5 +414,31 @@ export function ScheduleGrid({
         </div>
       </div>
     </div>
+  )
+}
+
+// A tick for confirmed, an open circle for not confirmed: the two states
+// the desk scans for, told apart by shape as well as colour (WCAG 1.4.1).
+// Other statuses have no icon. Decorative: the word next to it says it.
+function StatusIcon({ status }: { status: AppointmentStatus }) {
+  if (status !== 'scheduled' && status !== 'confirmed') return null
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {status === 'confirmed' ? (
+        <path d="M5 12.5 10 17 19 7" />
+      ) : (
+        <circle cx="12" cy="12" r="8" />
+      )}
+    </svg>
   )
 }

@@ -103,7 +103,7 @@ describe('Undo inside the check-in drawer', () => {
     )
     expect(
       await within(drawer).findByRole('heading', {
-        name: /status: scheduled/i,
+        name: /status: not confirmed/i,
       }),
     ).toBeInTheDocument()
   })

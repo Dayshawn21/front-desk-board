@@ -23,7 +23,7 @@ const SUBTITLE = 'Online booking'
 // out with the same slot finder the front desk uses, and carry no patient
 // details. The server books for the signed-in patient only, at their own
 // office, and re-checks the time (a 409 if someone else just took it). The
-// new visit is "Scheduled" on the board, in every open tab.
+// new visit is "Not confirmed" on the board, in every open tab.
 export function BookVisitPage({ practiceId }: { practiceId: string }) {
   const practices = usePatientPractices()
 

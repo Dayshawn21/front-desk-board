@@ -36,6 +36,9 @@ export type Patient = {
   dateOfBirth: string | null
   insuranceProvider: string | null // null = self-pay / not on file
   insurance: InsuranceCoverage | null // the plan's made-up terms; null = self-pay
+  // What the patient still owes from earlier visits, in cents (made up).
+  // Today's visits are billed separately; see lib/billing.ts.
+  priorBalanceCents: number
 }
 
 // ── Billing (all made up: no real fee schedules, plans or procedure codes) ──

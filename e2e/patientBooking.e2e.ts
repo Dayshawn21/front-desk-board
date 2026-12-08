@@ -32,7 +32,7 @@ test('a patient books online and the visit appears on the front desk board', asy
   await expect(
     board.getByRole('button', {
       // Grace's birthday is the demo day: 34 today.
-      name: /^Grace Liu, Scheduled, DOB 11\/17\/1992 \(34\), Exam, 11:30 AM to 12:00 PM/,
+      name: /^Grace Liu, Not confirmed, DOB 11\/17\/1992 \(34\), Exam, 11:30 AM to 12:00 PM/,
     }),
   ).toBeVisible()
 })

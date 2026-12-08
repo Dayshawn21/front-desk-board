@@ -46,8 +46,9 @@ export const statusStyle: Record<
   AppointmentStatus,
   { label: string; card: string; pill: string }
 > = {
+  // Booked but not confirmed yet: the desk's call list.
   scheduled: {
-    label: 'Scheduled',
+    label: 'Not confirmed',
     card: 'border-slate-400 bg-slate-50',
     pill: 'bg-slate-200 text-slate-800',
   },

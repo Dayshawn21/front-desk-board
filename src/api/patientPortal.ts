@@ -301,6 +301,7 @@ export async function patientSignUp(
     dateOfBirth: input.dateOfBirth.trim(),
     insuranceProvider: null, // the desk adds it at the first visit
     insurance: null,
+    priorBalanceCents: 0, // a new patient owes nothing yet
   })
   fresh.patientAccounts.push({ email, patientId, salt, passwordHash })
   const token = startSession(fresh, patientId)

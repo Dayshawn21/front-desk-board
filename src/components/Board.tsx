@@ -21,6 +21,7 @@ import { BoardHeader } from './BoardHeader'
 import { BookingDrawer } from './BookingDrawer'
 import { CheckInDrawer } from './CheckInDrawer'
 import { DayTotals } from './DayTotals'
+import { HuddleStrip } from './HuddleStrip'
 import { LoadingSchedule } from './LoadingSchedule'
 import { PatientFlow } from './PatientFlow'
 import { ScheduleGrid } from './ScheduleGrid'
@@ -258,6 +259,9 @@ export function Board({ theme, onThemeChange }: BoardProps) {
                   {move.error.message}
                 </p>
               )}
+              {view === 'schedule' && (
+                <HuddleStrip day={schedule.data} now={DEMO_NOW} />
+              )}
               {view === 'schedule' ? (
                 <ScheduleGrid
                   day={schedule.data}
@@ -268,6 +272,14 @@ export function Board({ theme, onThemeChange }: BoardProps) {
                       ? (chairId, time) => booking.open({ chairId, time })
                       : undefined
                   }
+                  // The same path as the drawer's "Mark confirmed": a toast
+                  // that's announced, with Undo.
+                  onConfirm={
+                    can('confirm')
+                      ? (id) => statusChanges.changeStatus(id, 'confirmed')
+                      : undefined
+                  }
+                  savingId={savingId}
                 />
               ) : (
                 <PatientFlow

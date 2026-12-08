@@ -95,7 +95,7 @@ describe('cancel visit', () => {
     )
     expect(within(dialog).getByText('Choose a reason.')).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('heading', { name: /status: scheduled/i }),
+      within(dialog).getByRole('heading', { name: /status: not confirmed/i }),
     ).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('button', { name: 'Keep visit' }))

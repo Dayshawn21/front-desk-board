@@ -275,6 +275,7 @@ function testDay(payments: Payment[] = []): ScheduleDay {
         dateOfBirth: null,
         insuranceProvider: 'Plan',
         insurance: plan(),
+        priorBalanceCents: 0,
       },
       {
         id: 'p-2',
@@ -285,6 +286,7 @@ function testDay(payments: Payment[] = []): ScheduleDay {
         dateOfBirth: null,
         insuranceProvider: null,
         insurance: null,
+        priorBalanceCents: 0,
       },
     ],
     appointments: [

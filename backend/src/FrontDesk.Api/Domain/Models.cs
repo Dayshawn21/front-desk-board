@@ -69,6 +69,9 @@ public class Patient
     public DateOnly? DateOfBirth { get; set; }
     public string? InsuranceProvider { get; set; } // null = self-pay
     public InsuranceCoverage? Insurance { get; set; } // the plan's made-up terms; null = self-pay
+    // What the patient still owes from earlier visits, in cents (made up).
+    // The board's Morning Huddle shows it as "Balance due".
+    public int PriorBalanceCents { get; set; }
 }
 
 // ── Billing (all made up: no real fee schedules, plans or procedure codes) ──

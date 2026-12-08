@@ -113,8 +113,9 @@ export type PatientAccount = {
 
 // Versioned, so a change to the data's shape starts fresh (v2 added
 // patient sessions, v3 patient sign-ups, v4 password resets, v5 rate limits,
-// v6 fees, insurance plans and payments, v7 a version on each visit).
-export const MOCK_DB_KEY = 'front-desk-board.mock-db.v7'
+// v6 fees, insurance plans and payments, v7 a version on each visit,
+// v8 patients' prior balances).
+export const MOCK_DB_KEY = 'front-desk-board.mock-db.v8'
 
 function createDb(): Db {
   return structuredClone({
