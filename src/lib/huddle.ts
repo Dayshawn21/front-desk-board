@@ -60,7 +60,9 @@ function owedBy(day: ScheduleDay, patientId: string): number {
 
 // Free stretches of at least MIN_OPEN_MINUTES in each chair, from now
 // (rounded up to the grid: earlier time can't be booked) until closing.
-// Cancelled and no-show visits don't hold their time.
+// Only a cancelled visit gives its time back. A no-show keeps its chair,
+// the same rule as booking (slots.ts, the mock server and the C# API), so
+// the huddle never shows an opening the desk can't book.
 export function openGaps(day: ScheduleDay, now: string): OpenGap[] {
   const open = toMinutes(day.practice.openTime)
   const close = toMinutes(day.practice.closeTime)
@@ -73,12 +75,7 @@ export function openGaps(day: ScheduleDay, now: string): OpenGap[] {
   for (const chair of day.chairs) {
     // This chair's busy times, earliest first.
     const busy = day.appointments
-      .filter(
-        (a) =>
-          a.chairId === chair.id &&
-          a.status !== 'cancelled' &&
-          a.status !== 'no-show',
-      )
+      .filter((a) => a.chairId === chair.id && a.status !== 'cancelled')
       .map((a) => [toMinutes(a.start), toMinutes(a.end)] as const)
       .sort((a, b) => a[0] - b[0])
 
