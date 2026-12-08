@@ -22,6 +22,7 @@ import { BookingDrawer } from './BookingDrawer'
 import { CheckInDrawer } from './CheckInDrawer'
 import { DayTotals } from './DayTotals'
 import { HuddleStrip } from './HuddleStrip'
+import { LoadingSchedule } from './LoadingSchedule'
 import { PatientFlow } from './PatientFlow'
 import { ScheduleGrid } from './ScheduleGrid'
 import { type ToastMessage, UndoToast } from './UndoToast'
@@ -155,8 +156,14 @@ export function Board({ theme, onThemeChange }: BoardProps) {
     moves.clear()
     update.reset()
     move.reset()
-    resetDemoData()
-    setNotice({ key: nextToastKey(), text: 'Demo data reset' })
+    resetDemoData().then(
+      () => setNotice({ key: nextToastKey(), text: 'Demo data reset' }),
+      (error: unknown) =>
+        setNotice({
+          key: nextToastKey(),
+          text: `Demo data wasn't reset: ${error instanceof Error ? error.message : 'try again.'}`,
+        }),
+    )
   }
 
   // Same as the sign-in page: after the page swaps, focus starts at its heading.
@@ -208,9 +215,7 @@ export function Board({ theme, onThemeChange }: BoardProps) {
           }
         >
           {schedule.isPending ? (
-            <p role="status" className="text-sm text-slate-600">
-              Loading schedule…
-            </p>
+            <LoadingSchedule />
           ) : schedule.isError ? (
             <div
               role="alert"
@@ -298,9 +303,8 @@ export function Board({ theme, onThemeChange }: BoardProps) {
           now={DEMO_NOW}
           isSaving={update.isPending}
           saveError={update.error?.message ?? null}
-          onSave={(patch) =>
-            update.mutateAsync({ id: selected.id, patch }).then(() => {})
-          }
+          onSave={(patch) => update.mutateAsync({ id: selected.id, patch })}
+          onDismissSaveError={() => update.reset()}
           onChangeStatus={(status, reason) =>
             statusChanges.changeStatus(selected.id, status, reason)
           }

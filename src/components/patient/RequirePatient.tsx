@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { MyAccount } from '../../api/patientPortal'
+import type { MyAccount } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import { FORGOT_PASSWORD_PATH, PATIENT_SIGN_UP_PATH } from '../../lib/route'
 import { usePatientSession } from '../../hooks/usePatientSession'

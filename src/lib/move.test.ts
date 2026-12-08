@@ -33,6 +33,7 @@ function appt(
       copayCollected: false,
     },
     notes: '',
+    version: 1,
     ...overrides,
   }
 }
@@ -128,6 +129,26 @@ describe('moveOptions', () => {
       slot('c1', '10:15', '10:45'),
       slot('c2', '09:45', '10:15'),
       slot('c2', '10:00', '10:30'),
+    ])
+  })
+
+  it("finds the same provider's later times even when other chairs have many earlier ones", () => {
+    // Dr. A's chair is busy until 11:30; Dr. B's two chairs are open all
+    // morning, which fills the slot finder's limit long before 11:30.
+    const visit = appt('v', 'c1', '09:00', '09:30')
+    const today = {
+      ...day([visit, appt('busy', 'c1', '09:30', '11:30')]),
+      chairs: [
+        { id: 'c1', practiceId: 'maple', name: 'Chair 1', provider: 'Dr. A' },
+        { id: 'c2', practiceId: 'maple', name: 'Chair 2', provider: 'Dr. B' },
+        { id: 'c3', practiceId: 'maple', name: 'Chair 3', provider: 'Dr. B' },
+      ],
+    }
+    expect(moveOptions(today, visit, at('09:30'), 4)).toEqual([
+      slot('c1', '11:30', '12:00'),
+      slot('c2', '09:30', '10:00'),
+      slot('c3', '09:30', '10:00'),
+      slot('c2', '09:45', '10:15'),
     ])
   })
 

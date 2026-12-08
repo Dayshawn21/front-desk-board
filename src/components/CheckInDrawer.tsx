@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { AppointmentPatch, NewPayment } from '../api/schedule'
+import {
+  type AppointmentPatch,
+  type NewPayment,
+  VisitChangedError,
+} from '../api/schedule'
 import { useModalDialog } from '../hooks/useModalDialog'
 import { formatCents, visitBilling } from '../lib/billing'
 import {
@@ -44,9 +48,10 @@ type CheckInDrawerProps = {
   now: string // the demo clock, for "is this visit late?"
   isSaving: boolean
   saveError: string | null
-  // Resolves when the save is done (rejects if it fails; the error itself
-  // arrives through saveError).
-  onSave: (patch: AppointmentPatch) => Promise<void>
+  // Resolves with the saved visit once the schedule has refetched (rejects
+  // if it fails; the error itself arrives through saveError).
+  onSave: (patch: AppointmentPatch) => Promise<Appointment>
+  onDismissSaveError: () => void
   onChangeStatus: (status: AppointmentStatus, reason?: CancelReason) => void
   // Billing, for a checked-out visit. Resolves when saved; rejects if not.
   onRecordPayment: (input: NewPayment) => Promise<void>
@@ -68,6 +73,9 @@ type CheckInDrawerProps = {
 
 const cancelReasons = Object.keys(cancelReasonLabel) as CancelReason[]
 
+// Notes being typed, with what they were based on.
+type NotesDraft = { text: string; baseNotes: string; baseVersion: number }
+
 export function CheckInDrawer({
   day,
   appointment,
@@ -75,6 +83,7 @@ export function CheckInDrawer({
   isSaving,
   saveError,
   onSave,
+  onDismissSaveError,
   onChangeStatus,
   onRecordPayment,
   isRecordingPayment,
@@ -85,12 +94,20 @@ export function CheckInDrawer({
   lastChange = null,
   onClose,
 }: CheckInDrawerProps) {
-  // Notes: a local copy, so typing stays instant. The parent remounts this
-  // component (key={id}) when a different appointment opens, so it always
-  // starts from that appointment. There is no Save button: a tick saves
-  // right away, notes save when you leave the box or close the drawer, so
-  // closing can never throw work away.
-  const [notes, setNotes] = useState(appointment.notes)
+  // Notes: the box shows the visit's notes (which refetch when someone else
+  // changes them) until you type. Then it holds your draft, with the notes
+  // and version you started from, so saving can't overwrite someone else's
+  // change made meanwhile. The parent remounts this component (key={id})
+  // when a different appointment opens. There is no Save button: a tick
+  // saves right away, notes save when you leave the box or close the drawer.
+  const [draft, setDraft] = useState<NotesDraft | null>(null)
+  // Someone else changed the notes while you typed: their notes, and the
+  // version that has them, for Save mine.
+  const [theirNotes, setTheirNotes] = useState<{
+    notes: string
+    version: number
+  } | null>(null)
+  const notes = draft?.text ?? appointment.notes
 
   // Checklist: no copy. It shows the server's checklist (which refetches
   // when the patient ticks on their phone in another tab), with only the
@@ -126,16 +143,93 @@ export function CheckInDrawer({
       () => setSaveState('idle'), // the error shows as saveError below
     )
   }
-  // Leaving the box and then closing would otherwise save the same notes twice.
-  const savedNotes = useRef(appointment.notes)
-  const saveNotesIfChanged = () => {
-    if (notes === savedNotes.current) return
-    savedNotes.current = notes
-    save({ notes })
+  // Resolves true once the notes are saved, false if they weren't (the
+  // error, or the conflict, shows in the drawer).
+  const saveNotes = (
+    text: string,
+    baseNotes: string,
+    version: number,
+  ): Promise<boolean> => {
+    setSaveState('saving')
+    return onSave({ notes: text, version }).then(
+      (saved) => {
+        setSaveState('saved')
+        // Back to showing the visit's notes, unless you typed on meanwhile.
+        setDraft((d) =>
+          d && d.text !== text
+            ? { ...d, baseNotes: text, baseVersion: saved.version }
+            : null,
+        )
+        return true
+      },
+      (error: unknown) => {
+        setSaveState('idle')
+        if (!(error instanceof VisitChangedError)) return false // saveError
+        const current = error.current
+        if (current.notes === baseNotes) {
+          // They changed something else (a status, say), not the notes:
+          // nothing of theirs to lose, so save yours on top of their change.
+          return saveNotes(text, baseNotes, current.version)
+        }
+        setTheirNotes({ notes: current.notes, version: current.version })
+        return false
+      },
+    )
   }
+  // Leaving the box and then closing would otherwise save the same notes
+  // twice, so a draft is sent once per change, and closing waits for the
+  // save already on its way. A save that fails is forgotten, so leaving the
+  // box or closing tries again.
+  const sentNotes = useRef<{ text: string; done: Promise<boolean> } | null>(
+    null,
+  )
+  const sendNotes = (text: string, baseNotes: string, version: number) => {
+    const sent = { text, done: saveNotes(text, baseNotes, version) }
+    sentNotes.current = sent
+    void sent.done.then((ok) => {
+      if (!ok && sentNotes.current === sent) sentNotes.current = null
+    })
+    return sent.done
+  }
+  // Null when there's nothing to save; otherwise whether it saved.
+  const saveNotesIfChanged = (): Promise<boolean> | null => {
+    // A conflict waits for your choice: your notes aren't saved yet.
+    if (theirNotes) return Promise.resolve(false)
+    if (!draft || draft.text === draft.baseNotes) return null
+    if (draft.text === sentNotes.current?.text) return sentNotes.current.done
+    return sendNotes(draft.text, draft.baseNotes, draft.baseVersion)
+  }
+  const keepMine = () => {
+    if (!draft || !theirNotes) return
+    setTheirNotes(null)
+    setDraft({ ...draft, baseNotes: theirNotes.notes })
+    void sendNotes(draft.text, theirNotes.notes, theirNotes.version)
+  }
+  const useTheirs = () => {
+    setTheirNotes(null)
+    setDraft(null)
+    sentNotes.current = null
+    onDismissSaveError()
+  }
+  // Closing with notes not yet saved saves them first, and the drawer stays
+  // open if that fails, so what you typed is still there to try again.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const close = () => {
-    saveNotesIfChanged()
-    onClose()
+    const saving = saveNotesIfChanged()
+    if (!saving) {
+      onClose()
+      return
+    }
+    void saving.then((ok) => {
+      // Not if another visit opened meanwhile: this drawer is gone.
+      if (ok && mounted.current) onClose()
+    })
   }
 
   const { role, can } = useSession()
@@ -143,6 +237,9 @@ export function CheckInDrawer({
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const statusHeadingRef = useRef<HTMLHeadingElement>(null)
   const lastChangeRef = useRef<HTMLParagraphElement>(null)
+  // An Undo of a move that failed (say, someone changed the visit since)
+  // says so here: the Move to… panel, which shows other move errors, is shut.
+  const [undoingMove, setUndoingMove] = useState(false)
 
   // Cancelling takes two steps: "Cancel visit…" opens a reason, then confirm.
   const [confirmingCancel, setConfirmingCancel] = useState(false)
@@ -228,8 +325,11 @@ export function CheckInDrawer({
       chairs={day.chairs}
       provider={chair?.provider}
       isSaving={isMoving}
-      onMove={onMove}
-      saveError={moveError}
+      onMove={(to) => {
+        setUndoingMove(false)
+        return onMove(to)
+      }}
+      saveError={undoingMove ? null : moveError}
     />
   )
   const billing =
@@ -403,6 +503,7 @@ export function CheckInDrawer({
                   onClick={() => {
                     // The button goes away once undone: keep focus here.
                     lastChangeRef.current?.focus()
+                    setUndoingMove(true)
                     lastChange.undo?.onUndo()
                   }}
                   className="h-11 rounded-md px-3 font-semibold text-teal-800 underline underline-offset-2 hover:bg-slate-200"
@@ -411,6 +512,14 @@ export function CheckInDrawer({
                 </button>
               )}
             </div>
+          )}
+          {undoingMove && moveError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+            >
+              {moveError}
+            </p>
           )}
         </section>
 
@@ -491,10 +600,52 @@ export function CheckInDrawer({
               rows={3}
               value={notes}
               readOnly={!canEdit}
-              onChange={(e) => setNotes(e.target.value)}
-              onBlur={saveNotesIfChanged}
+              aria-describedby={
+                theirNotes ? 'checkin-notes-conflict' : undefined
+              }
+              onChange={(e) => {
+                const text = e.target.value
+                setDraft((d) => ({
+                  text,
+                  baseNotes: d?.baseNotes ?? appointment.notes,
+                  baseVersion: d?.baseVersion ?? appointment.version,
+                }))
+              }}
+              onBlur={() => void saveNotesIfChanged()}
               className="rounded-lg border border-slate-300 p-2.5 text-sm read-only:bg-slate-50"
             />
+            {theirNotes && (
+              <div
+                role="alert"
+                id="checkin-notes-conflict"
+                className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+              >
+                <p>
+                  Someone else changed these notes while you were typing. Yours
+                  are still in the box, not saved.
+                </p>
+                <p>
+                  <span className="font-semibold">Their notes:</span>{' '}
+                  {theirNotes.notes || '(empty)'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={keepMine}
+                    className="h-11 rounded-lg bg-teal-700 px-4 font-medium text-white"
+                  >
+                    Save mine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={useTheirs}
+                    className="h-11 rounded-lg border border-slate-300 bg-white px-4 font-medium text-slate-800"
+                  >
+                    Use theirs
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {canEdit && (
@@ -504,7 +655,8 @@ export function CheckInDrawer({
           )}
         </div>
 
-        {saveError && (
+        {/* A notes conflict says so by the notes box instead. */}
+        {saveError && !theirNotes && (
           <p
             role="alert"
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"

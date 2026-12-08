@@ -26,7 +26,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
 - Roles: front desk / provider / office manager; actions a role can't take are
   hidden, and only the office manager can switch practices
 - Demo sign-in: pick one of three fake staff users; a reload keeps you signed in
-  (this tab only)
+  (this tab only). Against the C# API, demo sign-in runs only where it's turned on
+  (`Demo:AllowSignIn`: local runs, the tests, and the demo deploys); anywhere else the
+  API refuses to start in Demo mode, so a real server can't let anyone in by mistake
 - Account menu: shows name, job title, and practice, with Sign out (returns to the
   sign-in page and clears cached data); closes on Escape, outside click, or focus leaving
 - Dark mode: Light, Dark, or System (the default, follows the device) in the
@@ -45,6 +47,15 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   it would cover
 - Checklist and notes save on their own (a tick right away, notes when you leave
   the box or close the drawer), so closing never loses work
+- Two people at once can't overwrite each other. Each visit has a version, raised by
+  every change to its status, notes, cancel reason, chair or time, and a save based on
+  an older version gets a 409. A status change or move refused this way says someone
+  else changed the visit, and the drawer reloads it to show their change. Notes keep
+  what you typed: if the other person changed the notes, the drawer shows theirs and
+  asks (Save mine or Use theirs); if they changed something else, yours just save.
+  Undo sends the version its change left, so it won't undo over a later change.
+  Checklist ticks merge box by box, so they need no version and don't raise it: the
+  desk and the patient's phone can tick at the same time
 - Phones: the schedule shows one chair at a time with a chair switcher (the time
   column stays in view, nothing scrolls sideways), patient flow shows one column at a
   time starting with Arrived, and New appointment floats in thumb reach
@@ -98,7 +109,8 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   server keeps the length, re-checks the chair is free (a 409 with fresh times if
   someone just took it), and refuses a visit the patient has arrived for. Moving
   Lena Ortiz clears the demo's double-booking. The toast's Undo puts the visit back,
-  even into its old overlap, which the banner then flags again. The patient's Your
+  even into its old overlap, which the banner then flags again, unless someone has
+  changed the visit since. The patient's Your
   visits page shows the new time without a reload
 - No-show: once an expected visit's start time has passed, front desk and office
   manager can mark it a no-show (Priya Shah, 8:00, in the demo). It stays on the
@@ -108,6 +120,23 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   Diaz this afternoon with Hygienist Patel") and Claude fills in the New appointment
   form. The slot finder then suggests times and a person books; the AI never picks a
   time or books. Measured with an eval (below)
+- Per-IP limit on AI assist: `POST /api/parse-booking` allows 10 requests that would
+  reach Claude per IP address per minute and answers 429 above that ("Too many
+  requests…", plus `Retry-After`), so one caller can't run up the API bill. On Vercel
+  a firewall rule with the same limit is the durable one; the in-function count is a
+  backup that lasts while an instance is warm (docs/AI-ASSIST.md)
+- Security headers on both Vercel sites (`vercel.json`): a Content-Security-Policy
+  that runs only the site's own scripts (plus the inline dark-mode script, by its
+  hash), sends requests only to the site and the Azure API, and stops other sites
+  framing the board; also `X-Frame-Options`, `nosniff`, `Referrer-Policy`,
+  `Permissions-Policy` and `Cross-Origin-Opener-Policy`. `vite preview` and the
+  Lighthouse server send the same headers, so the e2e tests and Lighthouse run under
+  the policy (docs/specs/security-headers.md)
+- Keeping the C# demo's API awake: a scheduled GitHub Actions workflow
+  (`.github/workflows/keep-api-warm.yml`) calls the Azure API's `/health` every 10
+  minutes, so the Free-tier app rarely sleeps and visitors seldom wait on "Waking up
+  the server…". GitHub can run it late, so it's not a guarantee
+  (docs/specs/keep-api-warm.md)
 - Error boundary around the board: a crash while rendering shows "Something went
   wrong" with Try again and Reload instead of a blank page, moves focus to that
   message, and logs it (add `?crash` to the URL, then sign in, to see it). Errors a
@@ -187,7 +216,14 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   nothing, and a successful sign-in clears the count). Forgot password sends at
   most 3 emails per address in 15 minutes; past that it gives the usual "If an
   account exists…" answer and sends nothing, so it can't flood an inbox
-- Per-IP limit on patient sign-in: every try first goes through a real server
+- On the C# demo (`VITE_API_URL` set), all of the patient side above runs on the
+  C# API instead of in the browser: accounts (ASP.NET Core `PasswordHasher`),
+  bearer sessions that end after 8 hours unused or 7 days, reset links, the demo
+  inbox, and the same rate limits counted by the server, plus 20 sign-in, sign-up
+  and forgot-password requests per IP in 15 minutes. Sign-up there takes only
+  `@example.com` addresses, and the form says the server is shared
+  ([spec](specs/patient-auth-server.md))
+- Per-IP limit on patient sign-in (main demo): every try first goes through a real server
   route, `POST /api/patient-sign-in` (`server/signInGate.ts`), which allows 20
   tries per IP address in 15 minutes and answers 429 with how long to wait
   ("Too many sign-in attempts from your network…", plus `Retry-After`). It never
@@ -217,7 +253,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   behaviour is covered by the other tests
 - Lighthouse on the live site, including the signed-in board (a scripted user
   flow that signs in, then opens the check-in drawer). Accessibility, Best
-  Practices, and SEO are 100 on every screen; the sign-in page scores 100 for
+  Practices, and SEO are 100 on every screen tested, phone and desktop (scores
+  and gaps in [Performance](PERFORMANCE.md#lighthouse)). CI holds those three at 100
+  on every pull request, on 25 pages and board states in light and dark; the sign-in page scores 100 for
   Performance on phone and desktop. On Lighthouse's slowed-down phone the click from
   sign-in to the board took 420 ms to respond (70 ms on desktop); see Performance
   below for what profiling showed

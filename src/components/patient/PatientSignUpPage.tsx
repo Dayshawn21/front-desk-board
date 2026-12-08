@@ -1,12 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
-import { patientSignUp } from '../../api/patientPortal'
+import { patientSignUp, patientUsesServer } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import { usePatientSession } from '../../hooks/usePatientSession'
-import { usePractices } from '../../hooks/useSchedule'
+import { usePatientPractices } from '../../hooks/useSchedule'
 import { PATIENT_HOME_PATH } from '../../lib/route'
 import { formatTimeRange } from '../../lib/time'
 import { rememberPatientToken } from '../../session/patientStorage'
+import { OFFICE_COUNT } from './offices'
 import { PatientHomePage } from './PatientHomePage'
 import { PatientShell } from './PatientShell'
 
@@ -26,7 +27,7 @@ export function PatientSignUpPage() {
 
 function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
   const session = usePatientSession()
-  const practices = usePractices()
+  const practices = usePatientPractices()
   const signUp = useMutation({ mutationFn: patientSignUp })
 
   const [practiceId, setPracticeId] = useState('')
@@ -115,7 +116,9 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
 
       <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-700">
         This is a demo: please use a made-up name and an @example.com email.
-        What you type stays in this browser, and Reset demo data clears it.
+        {patientUsesServer
+          ? ' What you type is kept on a shared demo server that other visitors can see, until Reset demo data or the next update clears it.'
+          : ' What you type stays in this browser, and Reset demo data clears it.'}
       </p>
 
       <form
@@ -131,9 +134,28 @@ function SignUp({ onSignedUp }: { onSignedUp: () => void }) {
             Your dental office
           </p>
           {practices.isPending && (
-            <p role="status" className="text-slate-600">
-              Loading dental offices…
-            </p>
+            <>
+              <p role="status" className="sr-only">
+                Loading dental offices…
+              </p>
+              {/* One card per office, sized like the real ones, so the
+                  fields below don't jump down when the offices arrive. */}
+              <div
+                aria-hidden="true"
+                data-testid="office-placeholders"
+                className="flex flex-col gap-2"
+              >
+                {Array.from({ length: OFFICE_COUNT }, (_, i) => (
+                  <div
+                    key={i}
+                    className="flex flex-col gap-0.5 rounded-xl border border-slate-200 p-4"
+                  >
+                    <span className="font-medium">&nbsp;</span>
+                    <span className="text-sm">&nbsp;</span>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
           {practices.isError && (
             <p role="alert" className="text-red-800">

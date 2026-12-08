@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import type { MyBill } from '../../api/patientPortal'
+import type { MyBill } from '../../api/patientApi'
 import { formatCents } from '../../lib/billing'
 import {
   canPatientCheckIn,

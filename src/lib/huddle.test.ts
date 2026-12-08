@@ -44,6 +44,7 @@ const visit = (
     copayCollected: false,
   },
   notes: '',
+  version: 1,
 })
 
 const makeDay = (

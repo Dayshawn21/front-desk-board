@@ -3,15 +3,16 @@ import { useEffect, useState } from 'react'
 import {
   bookMyVisit,
   checkInMyVisit,
+  checkSignInGate,
   fetchMyAccount,
   fetchOpenTimes,
   patientSignIn,
   patientSignOut,
   type MyBooking,
   type MyCheckIn,
-} from '../api/patientPortal'
+} from '../api/patientApi'
 import { ApiError } from '../api/schedule'
-import { checkSignInGate } from '../api/signInGate'
+
 import { DEMO_DATE, DEMO_NOW } from '../config'
 import {
   readPatientToken,
@@ -52,7 +53,9 @@ export function usePatientSession() {
       email: string
       password: string
     }) => {
-      // The per-IP limit, on our server route, before the password check.
+      // The mock's per-IP limit, on our Vercel route, before the password
+      // check. With the C# API this does nothing: the API limits per IP
+      // in the same request.
       await checkSignInGate()
       return patientSignIn(email, password)
     },

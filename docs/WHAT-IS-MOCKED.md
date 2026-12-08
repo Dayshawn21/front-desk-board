@@ -9,6 +9,16 @@ This is a front-end demo. The data, the staff sign-in and the patient accounts r
   every open tab. Each call reads, changes, and writes the whole database in one
   synchronous step, so two tabs don't overwrite each other. Other browsers or devices
   don't share it, and if storage is blocked or full the data stays in that tab's memory.
+- **The real API, if you run it.** `backend/` is a C# API that does the staff side
+  (schedule, booking, status, moves, payments) on a server, with the rules enforced
+  there. Set `VITE_API_URL` and the board uses it in place of the mock; the live demo
+  doesn't, so it needs no server. With a Cognito user pool configured too, staff sign
+  in for real (email and password, Amazon Cognito); otherwise it's the demo header. The
+  patient pages use the API too: it checks patient passwords, keeps sessions (as
+  hashed bearer tokens), reset links and the rate limits, and decides whose visits
+  come back, so none of the patient-sign-in caveats below apply there. Reset emails
+  still go to a demo inbox, not a real mail service. See
+  [backend/README.md](../backend/README.md#patient-sign-in).
 - **Live updates.** When one tab saves, the browser fires a `storage` event in the
   other tabs; the app listens (`subscribeToMockDb`) and marks every cached schedule
   stale, so TanStack Query refetches what's on screen. A real server would push the
@@ -19,7 +29,7 @@ This is a front-end demo. The data, the staff sign-in and the patient accounts r
   would decide who you are. The chosen user is remembered in `sessionStorage` for that
   tab. Role rules (`src/lib/permissions.ts`) only hide buttons in the UI; a real server
   would enforce the same rules on every request.
-- **Patient sign-in.** The rules are real (sign in, then only your own visits), but
+- **Patient sign-in (main demo).** The rules are real (sign in, then only your own visits), but
   the "server" runs in the browser, so they're a model of a server, not security:
   anyone can read `localStorage` or the bundle. The demo passwords are one shared,
   published password, stored in plain text in `src/mocks/patientLogins.ts`. Accounts

@@ -33,7 +33,8 @@ including from a plain-language request ("60 min cleaning for Ana Diaz this afte
   change with the viewer's timezone.
 - **A real data layer over a fake server.** Components call TanStack Query hooks; the
   "server" is an async mock with latency, failures (`?fail`, `?failBook`), and a 409
-  when a slot was just taken. Swapping in a real API changes one file, not the UI.
+  when a slot was just taken or the visit changed since you loaded it (each visit has a
+  version, so two people can't silently overwrite each other). Swapping in a real API changes one file, not the UI.
 - **Accessibility as a requirement, checked in CI.** Drawers trap and return focus, tabs
   follow the ARIA pattern, and every status change is announced. axe runs on each screen
   in Playwright. It caught a card label whose words didn't match the visible text (WCAG
@@ -45,12 +46,15 @@ including from a plain-language request ("60 min cleaning for Ana Diaz this afte
 - **AI fills a form; a person books.** The model returns JSON in a schema that only
   allows that practice's patient and chair ids; the server and browser re-check it, and
   the slot finder (not the model) picks times. A 15-case eval chose Haiku over Opus:
-  28/30 vs 30/30 fields right, nothing invented by either, about 40× cheaper. The key
+  28/30 vs 30/30 fields right, nothing invented by either, about 40× cheaper. Grown to
+  51 cases from how front desks type, Haiku gets 98% fully right and invents nothing, and
+  CI re-runs it on any prompt change. The key
   stays on the server, with a per-IP rate limit and a spend cap.
 - **Measure before optimizing.** Profiling showed the board renders in ~60 ms on a
   slowed phone CPU; memoizing or lazy-loading the drawers (~7 KB) wouldn't pay for
   itself, so I didn't. Lighthouse gives 100 for accessibility, best practices, and SEO
-  on every screen, and 100 for performance on page load.
+  on every screen tested, phone and desktop, and CI keeps those three at 100;
+  performance is 96–100.
 - **Fail visibly, log safely.** An error boundary shows a recoverable message instead of
   a blank page. Logs hold the error and component stack only, never props or form
   values, because in a dental office those can be patient data.
@@ -65,11 +69,13 @@ expiring check-in link, and enforces practice scoping and roles on the server.
 
 ## Next
 
-Per-user limits on the AI endpoint once there's real auth; a version on each visit so
-concurrent edits get a 409 instead of overwriting; server-pushed updates between devices; drag to
-book and move visits, with a keyboard alternative.
+Per-user limits on the AI endpoint once there's real auth; server-pushed updates between
+devices; drag to book and move visits, with a keyboard alternative.
 
 ## Numbers
 
-463 unit tests and 79 Playwright tests (user flows, the AI assist with its route faked, and
-axe in light and dark) run in CI on every push.
+727 unit tests, 96 Playwright tests (user flows, the AI assist with its route faked, and
+axe in light and dark), 250 xUnit tests of the C# API, and 31 Pester tests of the AWS deploy scripts (against a fake AWS
+CLI) run in CI on every push, with Lighthouse on 25 pages and board states
+(light and dark, phone and desktop), which must score 100 for Accessibility, Best Practices
+and SEO.

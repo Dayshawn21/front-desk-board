@@ -24,24 +24,46 @@ export function moveOptions(
   now: string,
   limit = DEFAULT_OPTIONS,
 ): OpenSlot[] {
-  const providerOf = (chairId: string) =>
-    day.chairs.find((c) => c.id === chairId)?.provider
-  const provider = providerOf(visit.chairId)
+  const chairOrder = (chairId: string) =>
+    day.chairs.findIndex((c) => c.id === chairId)
+  const provider = day.chairs[chairOrder(visit.chairId)]?.provider
 
-  const open = findOpenSlots(day, {
+  const request = {
     durationMinutes: toMinutes(visit.end) - toMinutes(visit.start),
     earliest: now.slice(11, 16),
     ignoreId: visit.id,
-    // Enough to find this provider's times among every chair's.
-    limit: limit * day.chairs.length + 1,
-  }).filter(
-    (slot) => !(slot.chairId === visit.chairId && slot.start === visit.start),
-  )
+  }
+  const notWhereItIs = (slot: OpenSlot) =>
+    !(slot.chairId === visit.chairId && slot.start === visit.start)
+  const isSlot = (a: OpenSlot) => (b: OpenSlot) =>
+    a.chairId === b.chairId && a.start === b.start
 
-  const same = open
-    .filter((slot) => providerOf(slot.chairId) === provider)
+  // The provider's own chairs are searched on their own: the slot finder
+  // stops at its limit, earliest first across every chair, so other chairs'
+  // earlier openings would otherwise crowd out this provider's later ones.
+  const same = day.chairs
+    .filter((c) => c.provider === provider)
+    .flatMap((c) =>
+      findOpenSlots(day, {
+        ...request,
+        chairId: c.id,
+        limit: SAME_PROVIDER_FIRST + 1, // one may be where the visit is
+      }),
+    )
+    .filter(notWhereItIs)
+    .sort(
+      (a, b) =>
+        a.start.localeCompare(b.start) ||
+        chairOrder(a.chairId) - chairOrder(b.chairId),
+    )
     .slice(0, SAME_PROVIDER_FIRST)
-  const rest = open.filter((slot) => !same.includes(slot))
+
+  const rest = findOpenSlots(day, {
+    ...request,
+    // Enough left over once the visit's own spot and `same` are taken out.
+    limit: limit + SAME_PROVIDER_FIRST + 1,
+  }).filter((slot) => notWhereItIs(slot) && !same.some(isSlot(slot)))
+
   return [...same, ...rest].slice(0, limit)
 }
 

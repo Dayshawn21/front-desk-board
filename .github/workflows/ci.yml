@@ -30,6 +30,65 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The C# API in backend/: build, then the rule and API tests, once on
+  # SQLite (what a laptop uses) and once on PostgreSQL (what RDS runs).
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: frontdesk
+          POSTGRES_PASSWORD: frontdesk-ci-only
+          POSTGRES_DB: frontdesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U frontdesk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet build -warnaserror
+
+      - name: Tests on SQLite
+        run: dotnet test --no-build
+
+      # Each API test creates and seeds its own database (dropped after), so
+      # this also proves the app starts on a fresh PostgreSQL.
+      - name: Tests on PostgreSQL
+        run: dotnet test --no-build
+        env:
+          FRONTDESK_TEST_POSTGRES: Host=localhost;Port=5432;Username=frontdesk;Password=frontdesk-ci-only;Database=frontdesk
+
+  # The AWS deploy scripts in backend/deploy/, against a fake AWS CLI (never
+  # real AWS). Windows PowerShell 5.1, the shell they're written for, since
+  # most of their bugs have been 5.1 quirks.
+  deploy-scripts:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Pester
+        run: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Deploy script tests
+        run: |
+          Import-Module Pester -RequiredVersion 6.2.0
+          Invoke-Pester -Path backend/deploy/tests -CI -Output Detailed
+
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -52,4 +111,36 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          retention-days: 7
+
+  # Lighthouse on the production build: Accessibility, Best Practices and SEO
+  # must be 100 on every page and board state (scripts/lighthouse/audit.mjs).
+  # One job per theme and device, side by side.
+  lighthouse:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [light, dark]
+        device: [mobile, desktop]
+    name: lighthouse (${{ matrix.theme }}, ${{ matrix.device }})
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      # Uses the runner's installed Chrome.
+      - run: npm run lighthouse -- --theme ${{ matrix.theme }} --device ${{ matrix.device }}
+
+      # The HTML reports and screenshots, to see what failed (or passed).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-${{ matrix.theme }}-${{ matrix.device }}
+          path: lighthouse-report/
           retention-days: 7

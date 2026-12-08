@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { changeMyPassword } from '../../api/patientPortal'
+import { changeMyPassword } from '../../api/patientApi'
 import { ApiError } from '../../api/schedule'
 import { FORGOT_PASSWORD_PATH, PATIENT_HOME_PATH } from '../../lib/route'
 import { PatientShell } from './PatientShell'

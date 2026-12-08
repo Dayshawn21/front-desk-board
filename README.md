@@ -3,17 +3,28 @@
 A scheduling board for the front desk of a **fictional** dental office: chairs as
 columns, patients moving from check-in to checkout, double-bookings flagged, and new
 visits booked with an optional AI assist. Built with React, TypeScript, Tailwind and
-TanStack Query, and tested with Vitest, Playwright and axe.
+TanStack Query, and tested with Vitest, Playwright and axe, with a
+[C# / ASP.NET Core API](#the-c-api) that enforces the same rules on a real server.
 
 [![CI](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml/badge.svg)](https://github.com/Dayshawn21/front-desk-board/actions/workflows/ci.yml)
 
 **[Live demo](https://front-desk-board.vercel.app/)** ·
+**[Live demo on the C# API](https://front-desk-board-csharp.vercel.app/)** ·
+[API docs (Swagger)](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger) ·
 [Architecture](docs/ARCHITECTURE.md) · [Design notes](NOTE.md) ·
 [Guided tour](docs/TOUR.md) · [All features](docs/FEATURES.md)
 
+The second demo is the same staff board talking to the
+[C# / ASP.NET Core API](backend/README.md) on Azure, where the server enforces
+every rule (permissions, workflow steps, double-bookings, conflicting edits).
+Everyone using it shares one database, so you may see other visitors' changes;
+**Reset demo data** in the account menu starts it over. It runs on a free host
+that sleeps when idle; a scheduled ping keeps it awake most of the time, but the
+first load can still take a moment.
+
 > **Fake data only.** Every patient, practice and provider is invented, and phone
-> numbers use the 555-01xx range reserved for fiction. Sign-in and the "server" are
-> browser mocks; see [what's real and what's mocked](#whats-real-and-whats-mocked).
+> numbers use the 555-01xx range reserved for fiction. In the main demo, sign-in and
+> the "server" are browser mocks; see [what's real and what's mocked](#whats-real-and-whats-mocked).
 
 **Watch the 68-second demo** (captions, no sound needed):
 
@@ -23,14 +34,16 @@ https://github.com/user-attachments/assets/c285bfa1-15a6-41fa-a3ff-a8b539812881
 
 - **Server state done properly.** TanStack Query with per-practice cache keys,
   mutations that invalidate and refetch, and Undo on every status change and move. A 409 is
-  returned when someone else just took a time slot. Other open tabs update without a
-  reload.
+  returned when someone else just took a time slot, or changed the visit since you
+  loaded it (each visit has a version), so nobody silently overwrites anyone. Other
+  open tabs update without a reload.
 - **Rules as pure, tested functions.** The status workflow, role permissions, overlap
   detection and the open-slot finder live in `src/lib` with no React in them. They were
   built test-first, and the UI just renders their results.
 - **AI with guardrails.** Claude turns a typed request into form fields, through a
   server route that keeps the API key off the browser. Code picks the open times, and a
-  person books. An eval measures how accurate it is.
+  person books. A 51-case eval measures how accurate it is, and CI re-runs it whenever
+  the prompt changes.
 - **Checkout billing.** A checked-out visit shows its line items, an insurance
   estimate and the patient's share, with a pretend **Record payment** and Undo. The
   estimate is a pure function in integer cents with a tested rounding rule. The
@@ -46,6 +59,54 @@ https://github.com/user-attachments/assets/c285bfa1-15a6-41fa-a3ff-a8b539812881
   someone else's check-in link reads "not found", the same as a link that doesn't exist.
 - **Accessibility built in.** Dialogs trap and return focus, tabs follow the ARIA
   pattern, and changes are announced. axe runs on every screen in both themes, in CI.
+
+## The C# API
+
+[`backend/`](backend/README.md) is the board's server in **C# on .NET 10**
+(ASP.NET Core minimal APIs and EF Core). It does on a real server what the
+browser mock does in the main demo, with one difference: the rules are
+**enforced**, so a request the board would never send still gets refused.
+
+**See it run:** the [C# demo](https://front-desk-board-csharp.vercel.app/) is the
+same board on this API, and the [Swagger page](https://front-desk-api-d53f1b3c.azurewebsites.net/swagger)
+lets you call it yourself. Press Authorize and enter `u-okafor` (a provider), and a
+booking comes back 403.
+
+- **Rules on every request.** Sign-in (401), the role permissions (403), staying in
+  your own practice (403, or 404 for another practice's records), real workflow
+  steps only, opening hours, and no double-booking (409). The board's own rule
+  table is enforced here, not just used to hide buttons.
+  ([`ScheduleEndpoints.cs`](backend/src/FrontDesk.Api/Endpoints/ScheduleEndpoints.cs))
+- **No lost updates.** Each visit has a version that EF Core checks as a
+  concurrency token: a save based on an old copy changes nothing and gets a 409
+  with the current visit. Booking, moving and payments check and write inside one
+  serializable transaction, and tests fire 10 identical requests at once to prove
+  only one wins.
+- **Money in integer cents, from the server's own data.** The balance comes from
+  the fee list and the patient's plan on the server, never from what the browser
+  says is owed.
+- **Two databases, one model.** SQLite locally and on the free host, PostgreSQL in
+  AWS, each with its own EF Core migrations, applied at startup under a lock.
+- **Two sign-in modes.** Demo users by header, or real Amazon Cognito: JWT access
+  tokens checked against the pool's keys, with role and practice from Cognito
+  groups.
+- **Described by its own code.** ASP.NET Core's OpenAPI support builds the
+  description the Swagger page reads, from each endpoint's summary and response
+  types ([`ApiDocs.cs`](backend/src/FrontDesk.Api/ApiDocs.cs)).
+- **Patient sign-in on the server.** Patients have their own accounts on the API
+  (hashed with ASP.NET Core's `PasswordHasher`), sessions as bearer tokens stored
+  only as hashes, and the rate limits (per email, per patient, per IP) kept by the
+  server, so a patient sees only their own visits whatever the browser does
+  ([spec](docs/specs/patient-auth-server.md)).
+- **Tested against both databases.** 250 xUnit tests start the real app in memory
+  (`WebApplicationFactory`) and call it over HTTP. CI runs them on SQLite and on a
+  PostgreSQL 17 service.
+- **Deployable two ways, from scripts.** Free on Azure App Service (the C# demo),
+  or on AWS with ECS Express Mode, RDS PostgreSQL and Secrets Manager. Each has a
+  teardown script, and the AWS scripts have their own Pester tests in CI.
+  ([Deploying](backend/README.md#deploying-to-azure-free))
+
+Not ported yet: the AI route is still a Vercel function; [what's next](backend/README.md#whats-next) lists them.
 
 ## Try it in a minute
 
@@ -110,36 +171,43 @@ _Left: Move to… sits under the double-booking it fixes and offers the patient'
 
 - **Real:** the React app, the data layer, the workflow and permission rules, the
   tests, and two server routes. The AI route calls Claude with the key in a server
-  environment variable. The patient sign-in route limits tries per IP.
-- **Mocked:** the API is an in-browser mock stored in `localStorage`, shared between
-  tabs, with fake latency and switchable failures. Staff sign-in is "pick a user".
-  Patient accounts, passwords and sessions model a real server's rules but run in the
-  browser, so **they are not security**. Role permissions only hide buttons; a real
-  server would enforce them on every request. Fees and insurance plans are made up,
-  and payments are pretend: nothing is charged and no claim is sent.
+  environment variable. The patient sign-in route limits tries per IP. The
+  [C# API](#the-c-api) is a real server for the staff board and the patient pages
+  (accounts, sessions, visits), and the C# demo uses it.
+- **Mocked (in the main demo):** the API is an in-browser mock stored in
+  `localStorage`, shared between tabs, with fake latency and switchable failures.
+  Staff sign-in is "pick a user". Patient accounts, passwords and sessions model a
+  real server's rules but run in the browser, so **they are not security** (the C#
+  demo runs them on the API instead). Role
+  permissions only hide buttons there; the C# API enforces them on every request.
+  Fees and insurance plans are made up, and payments are pretend: nothing is charged
+  and no claim is sent.
 
 The details, and what a real system would do instead, are in
 [What is mocked](docs/WHAT-IS-MOCKED.md).
 
 ## Quality
 
-- **630 unit and component tests** (Vitest and React Testing Library). The logic was
+- **700 unit and component tests** (Vitest and React Testing Library). The logic was
   built test-first, each feature as a failing-tests commit followed by the code.
+- **250 API tests** (xUnit, on SQLite and PostgreSQL) and **31 deploy-script tests**
+  (Pester); see [the C# API](#the-c-api).
 - **End-to-end tests** (Playwright): booking, check-in, the double-booking banner, the
   AI assist with its route faked (so CI never calls Claude), live updates between tabs,
   moving a visit out of a double-booking, recording a payment at checkout, and the
   patient pages.
 - **Accessibility:** axe (WCAG 2.2 AA rules) on every screen, at desktop and phone width.
-  Lighthouse gives Accessibility, Best Practices and SEO 100 on every screen.
-- **CI** runs typecheck, lint, format check, unit tests, build and e2e on every push.
+  Lighthouse gives Accessibility, Best Practices and SEO 100 on every screen tested, on
+  phone and desktop; Performance is 96–100 (scores in [Performance](docs/PERFORMANCE.md#lighthouse)).
+  CI holds the first three at 100 on 25 pages and board states, light and dark.
+- **CI** runs typecheck, lint, format check, unit tests, build, e2e and Lighthouse on
+  every push, the API tests on SQLite and PostgreSQL, the deploy-script tests, and the
+  51-case AI eval on pull requests that change the prompt.
 
 ## What I'd do next
 
 - Protect the AI endpoint per signed-in user, not just per IP.
-- Grow the AI eval from 15 hand-written cases to 50+ from real phrasing, and run it in CI.
 - Push changes from a real server over WebSocket or SSE, instead of syncing between tabs.
-- Add a `version` to each appointment, so conflicting edits get a 409 instead of
-  last-write-wins.
 - Billing past checkout: claims and ERA/EOB posting, a payment processor, statements,
   payment plans and a running patient ledger.
 
@@ -155,6 +223,7 @@ Requires Node 24 (see `.nvmrc`).
     npm run check   # typecheck, lint, format check, unit tests
     npm run build
     npm run e2e     # Playwright: user flows and axe accessibility checks
+    npm run lighthouse  # after build: Lighthouse must give 100 (needs Chrome)
 
 The first e2e run needs a browser: `npx playwright install chromium`. The AI assist
 needs `ANTHROPIC_API_KEY` in `.env.local` (see `.env.example`). Without it, the panel

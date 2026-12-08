@@ -1,7 +1,8 @@
-/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { configDefaults } from 'vitest/config'
+import { vercelHeaders } from './scripts/vercelHeaders.mjs'
 
 // In dev, serve the Vercel functions in api/ from the Vite server, so
 // `npm run dev` works without the Vercel CLI. Same handler files in both
@@ -58,12 +59,26 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), devApiRoutes()],
+    // The production build under Vercel's security headers, so the e2e tests
+    // run under its Content-Security-Policy. Not the dev server: React's hot
+    // reload needs inline scripts.
+    preview: { headers: vercelHeaders() },
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       // jsdom typing tests can pass 5 s when the machine is busy (all test
       // files run in parallel); 10 s keeps them from failing at random.
       testTimeout: 10_000,
+      // Claude Code worktrees live in .claude/worktrees, each a full copy
+      // of the repo: run only this checkout's tests.
+      exclude: [...configDefaults.exclude, '.claude/**'],
+      // The tests use the in-browser mock and demo sign-in, whatever a
+      // developer's .env.local points the app at (an API, a user pool).
+      env: {
+        VITE_API_URL: '',
+        VITE_COGNITO_USER_POOL_ID: '',
+        VITE_COGNITO_CLIENT_ID: '',
+      },
     },
   }
 })
