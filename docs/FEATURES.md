@@ -10,6 +10,17 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   while open and returns to the card on close. It leads with the job of the moment:
   Move to… right under a double-booking, billing first for a checked-out visit, and
   Mark no-show beside Check in once the patient is late
+- Morning huddle strip at the top of the schedule: patients today (each counted
+  once; cancelled visits left out), visits not confirmed yet, open slots of 30
+  minutes or more from now until close (with the free time in all), and patients
+  who owe money (a balance from earlier visits plus anything unpaid from today's
+  checkout). The rules are plain functions in `src/lib/huddle.ts`
+- Confirmation on every expected card: a "Not confirmed" badge (open circle) or
+  "Confirmed" (tick), so it doesn't rely on colour. Front desk and the office
+  manager get a Confirm button on unconfirmed cards of 30 minutes or more (shorter
+  cards have no room for a 24px target; their drawer has Mark confirmed). It's the
+  same status change as the drawer's, with a toast and Undo, and focus moves to the
+  card because the button goes away
 - Patient flow tab: Expected → Arrived → In chair → Checked out, with one-click
   status changes
 - Roles: front desk / provider / office manager; actions a role can't take are

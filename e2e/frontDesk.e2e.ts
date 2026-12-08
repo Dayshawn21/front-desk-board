@@ -28,7 +28,7 @@ test('front desk books a visit, then checks a patient in', async ({ page }) => {
   await expect(booking).toBeHidden()
   await expect(
     page.getByRole('button', {
-      name: /^Ana Diaz, Scheduled, Exam, 11:30 AM to 12:00 PM/,
+      name: /^Ana Diaz, Not confirmed, Exam, 11:30 AM to 12:00 PM/,
     }),
   ).toBeVisible()
 
@@ -126,6 +126,6 @@ test('cancel asks for a reason, then Undo restores the visit', async ({
 
   await page.getByRole('button', { name: 'Undo cancel for Owen Hart' }).click()
   await expect(
-    page.getByRole('button', { name: /^Owen Hart, Scheduled,/ }),
+    page.getByRole('button', { name: /^Owen Hart, Not confirmed,/ }),
   ).toBeVisible()
 })

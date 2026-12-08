@@ -31,7 +31,7 @@ test('a patient books online and the visit appears on the front desk board', asy
 
   await expect(
     board.getByRole('button', {
-      name: /^Grace Liu, Scheduled, Exam, 11:30 AM to 12:00 PM/,
+      name: /^Grace Liu, Not confirmed, Exam, 11:30 AM to 12:00 PM/,
     }),
   ).toBeVisible()
 })

@@ -120,7 +120,10 @@ function patient(
   firstName: string,
   lastName: string,
   insuranceProvider: string | null,
-  remainingCents?: number, // default: the plan's whole annual maximum
+  {
+    remainingCents, // default: the plan's whole annual maximum
+    priorBalanceCents = 0, // owed from earlier visits
+  }: { remainingCents?: number; priorBalanceCents?: number } = {},
 ): Patient {
   phoneSeq += 1
   const phone = `555-01${String(phoneSeq).padStart(2, '0')}`
@@ -136,6 +139,7 @@ function patient(
     phone,
     insuranceProvider,
     insurance,
+    priorBalanceCents,
   }
 }
 
@@ -143,27 +147,43 @@ export const patients: Patient[] = [
   // Maple Street
   // Ana has only $60 of this year's benefit left, so she owes most of
   // today's cleaning (the annual maximum at work).
-  patient('p-ana', 'maple', 'Ana', 'Diaz', 'Bluebird Dental', 6_000),
-  patient('p-marcus', 'maple', 'Marcus', 'Bell', 'Acme Dental PPO', 30_000),
+  patient('p-ana', 'maple', 'Ana', 'Diaz', 'Bluebird Dental', {
+    remainingCents: 6_000,
+  }),
+  patient('p-marcus', 'maple', 'Marcus', 'Bell', 'Acme Dental PPO', {
+    remainingCents: 30_000,
+  }),
   patient('p-grace', 'maple', 'Grace', 'Liu', 'Acme Dental PPO'),
-  patient('p-owen', 'maple', 'Owen', 'Hart', null),
+  // Owen, Sam and Jade still owe from earlier visits: the huddle's
+  // "balance due" list, to collect when they check in.
+  patient('p-owen', 'maple', 'Owen', 'Hart', null, {
+    priorBalanceCents: 8_500,
+  }),
   patient('p-priya', 'maple', 'Priya', 'Shah', 'Bluebird Dental'),
   patient('p-jon', 'maple', 'Jon', 'Kim', 'Acme Dental PPO'),
   patient('p-lena', 'maple', 'Lena', 'Ortiz', null),
-  patient('p-sam', 'maple', 'Sam', 'Whitfield', 'Bluebird Dental'),
+  patient('p-sam', 'maple', 'Sam', 'Whitfield', 'Bluebird Dental', {
+    priorBalanceCents: 4_250,
+  }),
   patient('p-tomas', 'maple', 'Tomás', 'Reyes', 'Acme Dental PPO'),
   patient('p-nia', 'maple', 'Nia', 'Brooks', null),
   patient('p-ravi', 'maple', 'Ravi', 'Menon', 'Bluebird Dental'),
-  patient('p-jade', 'maple', 'Jade', 'Ellis', 'Acme Dental PPO'),
+  patient('p-jade', 'maple', 'Jade', 'Ellis', 'Acme Dental PPO', {
+    priorBalanceCents: 12_000,
+  }),
   patient('p-elena', 'maple', 'Elena', 'Park', 'Bluebird Dental'),
-  patient('p-dev', 'maple', 'Dev', 'Coleman', 'Acme Dental PPO', 0), // maximum reached
+  patient('p-dev', 'maple', 'Dev', 'Coleman', 'Acme Dental PPO', {
+    remainingCents: 0, // maximum reached
+  }),
   patient('p-marta', 'maple', 'Marta', 'Silva', null),
   // Riverbend
   patient('p-hana', 'riverbend', 'Hana', 'Sato', 'Bluebird Dental'),
   patient('p-luis', 'riverbend', 'Luis', 'Moreno', 'Acme Dental PPO'),
   patient('p-beth', 'riverbend', 'Beth', 'Carver', null),
   patient('p-kofi', 'riverbend', 'Kofi', 'Mensah', 'Bluebird Dental'),
-  patient('p-iris', 'riverbend', 'Iris', 'Novak', 'Acme Dental PPO'),
+  patient('p-iris', 'riverbend', 'Iris', 'Novak', 'Acme Dental PPO', {
+    priorBalanceCents: 6_000,
+  }),
 ]
 
 function checklist(done: Partial<CheckInChecklist> = {}): CheckInChecklist {

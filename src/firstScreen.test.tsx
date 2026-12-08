@@ -86,7 +86,7 @@ describe('top of the board', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Scheduled',
+      'Not confirmed',
       'Confirmed',
       'Arrived',
       'In chair',

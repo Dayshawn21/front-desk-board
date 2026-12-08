@@ -25,7 +25,9 @@ test('a booking in one tab shows up on the board in another, without a reload', 
   await expect(other.getByText(/^Booked Ana Diaz/)).toBeVisible()
 
   await expect(
-    board.getByRole('button', { name: /^Ana Diaz, Scheduled, Exam, 11:30 AM/ }),
+    board.getByRole('button', {
+      name: /^Ana Diaz, Not confirmed, Exam, 11:30 AM/,
+    }),
   ).toBeVisible()
 })
 
