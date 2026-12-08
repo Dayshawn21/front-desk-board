@@ -18,6 +18,11 @@ import { LateNote } from './LateNote'
 import { Segmented } from './Segmented'
 
 const SLOT_MINUTES = 15
+// Shortest visit whose card fits the Confirm row (24px button + 4px) under
+// the name, date of birth and visit type (about 62px). A 30-minute card has
+// about 58px inside its border, so the row would squeeze the details to
+// nothing; 45 minutes has about 90px. e2e/huddle.e2e.ts measures it.
+const CONFIRM_MIN_MINUTES = 45
 const ROW_PX = 32
 const HEADER_PX = 48
 
@@ -282,13 +287,13 @@ export function ScheduleGrid({
               laneCount: 1,
             }
 
-            // The Confirm button needs its own row, so only cards with room
-            // for it below the name get one (30 min and up). Shorter visits
-            // are confirmed from their drawer.
+            // The Confirm button takes a row of its own, so only cards with
+            // room for it and the patient's details get one; shorter visits
+            // are confirmed from their drawer (see CONFIRM_MIN_MINUTES).
             const showConfirm =
               onConfirm !== undefined &&
               appt.status === 'scheduled' &&
-              end - start >= 30
+              end - start >= CONFIRM_MIN_MINUTES
 
             return (
               // The wrapper is the visible card. The card itself and the

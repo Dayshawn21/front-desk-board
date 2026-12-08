@@ -19,8 +19,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   every opening the huddle counts can be booked. The rules are plain functions in `src/lib/huddle.ts`
 - Confirmation on every expected card: a "Not confirmed" badge (open circle) or
   "Confirmed" (tick), so it doesn't rely on colour. Front desk and the office
-  manager get a Confirm button on unconfirmed cards of 30 minutes or more (shorter
-  cards have no room for a 24px target; their drawer has Mark confirmed). It's the
+  manager get a Confirm button on unconfirmed cards of 45 minutes or more. Shorter
+  cards have no room for a 24px button under the name, date of birth and visit
+  type, so those visits are confirmed from their drawer (Mark confirmed). It's the
   same status change as the drawer's, with a toast and Undo, and focus moves to the
   card because the button goes away
 - Patient flow tab: Expected → Arrived → In chair → Checked out, with one-click
