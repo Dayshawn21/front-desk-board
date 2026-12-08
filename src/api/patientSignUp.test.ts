@@ -19,6 +19,7 @@ const zoe: NewPatientAccount = {
   lastName: 'Quill',
   email: 'zoe.quill@example.com',
   phone: '555-0199',
+  dateOfBirth: '1991-04-23',
   password: 'correct horse',
 }
 
@@ -37,6 +38,7 @@ describe('patient sign-up', () => {
       lastName: 'Quill',
       email: 'zoe.quill@example.com',
       phone: '555-0199',
+      dateOfBirth: '1991-04-23',
       insuranceProvider: null,
     })
     expect(account.practice.id).toBe('riverbend')
@@ -90,6 +92,10 @@ describe('patient sign-up', () => {
     [{ firstName: '  ' }, 'Enter your first and last name.'],
     [{ phone: '12' }, 'Enter a phone number we can reach you on.'],
     [{ practiceId: 'nowhere' }, 'Choose your dental office.'],
+    [{ dateOfBirth: '' }, 'Enter your date of birth.'],
+    [{ dateOfBirth: '2026-02-30' }, 'Enter your date of birth.'],
+    [{ dateOfBirth: '2026-11-18' }, 'Enter your date of birth.'], // future
+    [{ dateOfBirth: '1900-01-01' }, 'Enter your date of birth.'], // over 120
   ])('checks what was typed: %o', async (change, message) => {
     const error = await apiError(patientSignUp({ ...zoe, ...change }))
     expect(error.status).toBe(400)
@@ -100,8 +106,9 @@ describe('patient sign-up', () => {
     const { token } = await patientSignUp(zoe)
     const day = await fetchSchedule('riverbend', DEMO_DATE)
     expect(
-      day.patients.some((p) => p.firstName === 'Zoe' && p.lastName === 'Quill'),
-    ).toBe(true)
+      day.patients.find((p) => p.firstName === 'Zoe' && p.lastName === 'Quill')
+        ?.dateOfBirth,
+    ).toBe('1991-04-23')
     const maple = await fetchSchedule('maple', DEMO_DATE)
     expect(maple.patients.some((p) => p.firstName === 'Zoe')).toBe(false)
 

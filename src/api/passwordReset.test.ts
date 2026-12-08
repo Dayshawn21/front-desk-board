@@ -94,6 +94,7 @@ describe('setting a new password', () => {
       lastName: 'Quill',
       email: 'zoe.quill@example.com',
       phone: '555-0199',
+      dateOfBirth: '1991-04-23',
       password: 'first password',
     })
     const token = await resetLinkFor('zoe.quill@example.com')

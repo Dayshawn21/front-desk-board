@@ -12,6 +12,7 @@ import {
   statusStyle,
   typeLabel,
 } from '../lib/display'
+import { formatDob } from '../lib/dob'
 import { canMoveVisit, moveOptions } from '../lib/move'
 import { findConflicts } from '../lib/overlap'
 import type { OpenSlot } from '../lib/slots'
@@ -374,6 +375,11 @@ export function CheckInDrawer({
             <h2 id="checkin-title" className="text-xl font-semibold">
               {name}
             </h2>
+            {patient && (
+              <p className="text-sm font-medium text-slate-800 tabular-nums">
+                {formatDob(patient.dateOfBirth, day.date)}
+              </p>
+            )}
             <p className="text-sm text-slate-700">
               {typeLabel[appointment.type]} · {chair?.name ?? 'Unknown chair'} ·{' '}
               {formatTimeRange(appointment.start, appointment.end)}

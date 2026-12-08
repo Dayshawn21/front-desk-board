@@ -76,6 +76,7 @@ describe('the patient API client', () => {
       lastName: 'Quinn',
       email: 'avery@example.com',
       phone: '555-0199',
+      dateOfBirth: '1991-04-23',
       password: 'new-password-1',
     }
 

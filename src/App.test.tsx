@@ -19,7 +19,7 @@ describe('App', () => {
     )
     expect(
       await screen.findByRole('button', {
-        name: /^jon kim, arrived, filling/i,
+        name: /^jon kim, arrived, dob 12\/05\/1984 \(41\), filling/i,
       }),
     ).toBeInTheDocument()
     expect(screen.getByText('Chair 2')).toBeInTheDocument()

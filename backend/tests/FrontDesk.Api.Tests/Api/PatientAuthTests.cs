@@ -83,7 +83,7 @@ public sealed class PatientAuthTests : IDisposable
     public async Task Bad_sign_up_details_are_400_with_the_mocks_message(
         string practiceId, string firstName, string lastName, string email, string phone, string password, string message)
     {
-        var response = await _factory.SignUpResponse(new { practiceId, firstName, lastName, email, phone, password });
+        var response = await _factory.SignUpResponse(new { practiceId, firstName, lastName, email, phone, dateOfBirth = "1991-04-23", password });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(message, await response.Detail());

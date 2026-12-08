@@ -1,5 +1,6 @@
 import { DEMO_NOW } from '../config'
 import { balanceDue, estimateVisit, lineItemsFor } from '../lib/billing'
+import { dobProblem } from '../lib/dob'
 import { PATIENT_VISITS, patientTimes } from '../lib/patientBooking'
 import { patientEmail, patientLogins } from '../mocks/patientLogins'
 import type {
@@ -61,6 +62,7 @@ export type MyAccount = {
     lastName: string
     email: string
     phone: string
+    dateOfBirth: string | null // "YYYY-MM-DD"
     insuranceProvider: string | null
   }
   practice: Practice
@@ -231,6 +233,7 @@ export type NewPatientAccount = {
   lastName: string
   email: string
   phone: string
+  dateOfBirth: string // "YYYY-MM-DD", as a date input gives it
   password: string
 }
 
@@ -262,6 +265,9 @@ export async function patientSignUp(
   if ((phone.match(/\d/g) ?? []).length < 7 || phone.length > 30) {
     throw new ApiError('Enter a phone number we can reach you on.', 400)
   }
+  // The demo's today, so the check matches the server's Demo:Now.
+  const dobError = dobProblem(input.dateOfBirth.trim(), DEMO_NOW.slice(0, 10))
+  if (dobError) throw new ApiError(dobError, 400)
   if (!EMAIL_PATTERN.test(email) || email.length > 254) {
     throw new ApiError('Enter an email like name@example.com.', 400)
   }
@@ -292,6 +298,7 @@ export async function patientSignUp(
     firstName,
     lastName,
     phone,
+    dateOfBirth: input.dateOfBirth.trim(),
     insuranceProvider: null, // the desk adds it at the first visit
     insurance: null,
   })
@@ -336,6 +343,7 @@ export async function fetchMyAccount(
         db.patientAccounts.find((a) => a.patientId === patient.id)?.email ??
         patientEmail(patient),
       phone: patient.phone,
+      dateOfBirth: patient.dateOfBirth ?? null, // missing in data saved before
       insuranceProvider: patient.insuranceProvider,
     },
     practice,
