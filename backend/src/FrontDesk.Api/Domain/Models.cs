@@ -66,6 +66,9 @@ public class Patient
     public required string Phone { get; set; } // fake 555-01xx numbers only
     public string? InsuranceProvider { get; set; } // null = self-pay
     public InsuranceCoverage? Insurance { get; set; } // the plan's made-up terms; null = self-pay
+    // What the patient still owes from earlier visits, in cents (made up).
+    // The board's Morning Huddle shows it as "Balance due".
+    public int PriorBalanceCents { get; set; }
 }
 
 // ── Billing (all made up: no real fee schedules, plans or procedure codes) ──

@@ -14,7 +14,9 @@ What the demo does, feature by feature. ([Back to the README](../README.md))
   once; cancelled visits left out), visits not confirmed yet, open slots of 30
   minutes or more from now until close (with the free time in all), and patients
   who owe money (a balance from earlier visits plus anything unpaid from today's
-  checkout). The rules are plain functions in `src/lib/huddle.ts`
+  checkout; the C# API serves the same balances, and its migrations fill them in on
+  an upgraded database). Only a cancelled visit frees its chair, as in booking, so
+  every opening the huddle counts can be booked. The rules are plain functions in `src/lib/huddle.ts`
 - Confirmation on every expected card: a "Not confirmed" badge (open circle) or
   "Confirmed" (tick), so it doesn't rely on colour. Front desk and the office
   manager get a Confirm button on unconfirmed cards of 30 minutes or more (shorter

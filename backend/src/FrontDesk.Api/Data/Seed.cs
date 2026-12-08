@@ -150,7 +150,7 @@ public static class Seed
         };
 
         var phone = 0;
-        Patient P(string id, string practiceId, string first, string last, string? insurance, int? remainingCents = null) => new()
+        Patient P(string id, string practiceId, string first, string last, string? insurance, int? remainingCents = null, int priorBalanceCents = 0) => new()
         {
             Id = id,
             PracticeId = practiceId,
@@ -159,6 +159,7 @@ public static class Seed
             Phone = $"555-01{++phone:D2}",
             InsuranceProvider = insurance,
             Insurance = Plan(insurance, remainingCents),
+            PriorBalanceCents = priorBalanceCents,
         };
 
         db.Patients.AddRange(
@@ -167,15 +168,17 @@ public static class Seed
             P("p-ana", "maple", "Ana", "Diaz", "Bluebird Dental", 6_000),
             P("p-marcus", "maple", "Marcus", "Bell", "Acme Dental PPO", 30_000),
             P("p-grace", "maple", "Grace", "Liu", "Acme Dental PPO"),
-            P("p-owen", "maple", "Owen", "Hart", null),
+            // Owen, Sam, Jade and Iris still owe from earlier visits (the same
+            // amounts as src/mocks/seed.ts): the huddle's "Balance due".
+            P("p-owen", "maple", "Owen", "Hart", null, priorBalanceCents: 8_500),
             P("p-priya", "maple", "Priya", "Shah", "Bluebird Dental"),
             P("p-jon", "maple", "Jon", "Kim", "Acme Dental PPO"),
             P("p-lena", "maple", "Lena", "Ortiz", null),
-            P("p-sam", "maple", "Sam", "Whitfield", "Bluebird Dental"),
+            P("p-sam", "maple", "Sam", "Whitfield", "Bluebird Dental", priorBalanceCents: 4_250),
             P("p-tomas", "maple", "Tomás", "Reyes", "Acme Dental PPO"),
             P("p-nia", "maple", "Nia", "Brooks", null),
             P("p-ravi", "maple", "Ravi", "Menon", "Bluebird Dental"),
-            P("p-jade", "maple", "Jade", "Ellis", "Acme Dental PPO"),
+            P("p-jade", "maple", "Jade", "Ellis", "Acme Dental PPO", priorBalanceCents: 12_000),
             P("p-elena", "maple", "Elena", "Park", "Bluebird Dental"),
             P("p-dev", "maple", "Dev", "Coleman", "Acme Dental PPO", 0), // maximum reached
             P("p-marta", "maple", "Marta", "Silva", null),
@@ -183,7 +186,7 @@ public static class Seed
             P("p-luis", "riverbend", "Luis", "Moreno", "Acme Dental PPO"),
             P("p-beth", "riverbend", "Beth", "Carver", null),
             P("p-kofi", "riverbend", "Kofi", "Mensah", "Bluebird Dental"),
-            P("p-iris", "riverbend", "Iris", "Novak", "Acme Dental PPO"));
+            P("p-iris", "riverbend", "Iris", "Novak", "Acme Dental PPO", priorBalanceCents: 6_000));
 
         var allDone = new CheckInChecklist
         {
