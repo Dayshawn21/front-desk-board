@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using FrontDesk.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FrontDesk.Api.Tests.Api;
@@ -76,6 +78,50 @@ public sealed class PatientDobTests : IDisposable
 
         var jon = (await SchedulePatients("maple")).Single(p => p.GetProperty("id").GetString() == "p-jon");
         Assert.Equal(JsonValueKind.Null, jon.GetProperty("dateOfBirth").ValueKind);
+    }
+
+    // ── Upgrading a demo database (review on PR #40) ──
+    // A database from before dates of birth: migrated and seeded, then the
+    // date-of-birth migration taken back off (which drops the column), then
+    // migrated again, as an upgraded laptop or RDS database would be. Runs on
+    // whichever provider the tests use, so CI covers SQLite and PostgreSQL.
+
+    private string UpgradeFromBeforeDatesOfBirth()
+    {
+        // A patient who signed themselves up before dates of birth were asked.
+        var token = _factory.SignUp("before.dob@example.com").GetAwaiter().GetResult();
+        Assert.NotEmpty(token);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FrontDeskDb>();
+        var signedUp = db.Patients.AsNoTracking().Single(p => p.LastName == "Quinn").Id;
+
+        var migrations = db.Database.GetMigrations().ToList();
+        var dob = migrations.FindIndex(m => m.EndsWith("_PatientDateOfBirth", StringComparison.Ordinal));
+        Assert.True(dob > 0, "No PatientDateOfBirth migration for this provider.");
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate(migrations[dob - 1]); // before dates of birth: no column
+        migrator.Migrate(); // the upgrade
+        return signedUp;
+    }
+
+    [Theory]
+    [MemberData(nameof(SeedDobs))]
+    public async Task An_upgraded_database_gets_the_seed_patients_dates_of_birth(string practiceId, string patientId, string dob)
+    {
+        UpgradeFromBeforeDatesOfBirth();
+
+        var patient = (await SchedulePatients(practiceId)).Single(p => p.GetProperty("id").GetString() == patientId);
+        Assert.Equal(dob, patient.GetProperty("dateOfBirth").GetString());
+    }
+
+    [Fact]
+    public async Task An_upgraded_database_leaves_a_signed_up_patient_blank()
+    {
+        var signedUp = UpgradeFromBeforeDatesOfBirth();
+
+        var patient = (await SchedulePatients("maple")).Single(p => p.GetProperty("id").GetString() == signedUp);
+        Assert.Equal(JsonValueKind.Null, patient.GetProperty("dateOfBirth").ValueKind);
     }
 
     // ── Sign up (5) ──
