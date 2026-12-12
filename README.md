@@ -44,6 +44,10 @@ https://github.com/user-attachments/assets/c285bfa1-15a6-41fa-a3ff-a8b539812881
   server route that keeps the API key off the browser. Code picks the open times, and a
   person books. A 51-case eval measures how accurate it is, and CI re-runs it whenever
   the prompt changes.
+- **A morning huddle.** A strip at the top of the board counts today's patients,
+  visits still to confirm, open slots from now until close, and patients who owe
+  money. Each number comes from a pure function (`src/lib/huddle.ts`), and the
+  C# API serves the same balances.
 - **Checkout billing.** A checked-out visit shows its line items, an insurance
   estimate and the patient's share, with a pretend **Record payment** and Undo. The
   estimate is a pure function in integer cents with a tested rounding rule. The
@@ -98,7 +102,7 @@ booking comes back 403.
   only as hashes, and the rate limits (per email, per patient, per IP) kept by the
   server, so a patient sees only their own visits whatever the browser does
   ([spec](docs/specs/patient-auth-server.md)).
-- **Tested against both databases.** 250 xUnit tests start the real app in memory
+- **Tested against both databases.** 319 xUnit tests start the real app in memory
   (`WebApplicationFactory`) and call it over HTTP. CI runs them on SQLite and on a
   PostgreSQL 17 service.
 - **Deployable two ways, from scripts.** Free on Azure App Service (the C# demo),
@@ -123,7 +127,7 @@ Not ported yet: the AI route is still a Vercel function; [what's next](backend/R
 The [guided tour](docs/TOUR.md) covers roles, cancelling, no-shows, patient check-in
 from a phone, and the error states, and lists every [demo patient login](docs/TOUR.md).
 
-![The schedule: three chairs, colour-coded visit statuses, a "now" line at 9:40 AM, and a red banner for a double-booking in Chair 2](docs/images/board-light.png)
+![The schedule: the morning huddle strip (15 patients today, 5 not confirmed, 6 open slots, 4 balances due), three chairs of visits with each patient's date of birth and colour-coded status, a "now" line at 9:40 AM, and a red banner for a double-booking in Chair 2](docs/images/board-light.png)
 
 <p>
   <img src="docs/images/ai-assist.png" width="76%" alt="The New appointment panel in dark mode: the AI filled in patient, visit type, length, chair and time of day, and three open times are offered">
@@ -188,9 +192,9 @@ The details, and what a real system would do instead, are in
 
 ## Quality
 
-- **700 unit and component tests** (Vitest and React Testing Library). The logic was
+- **752 unit and component tests** (Vitest and React Testing Library). The logic was
   built test-first, each feature as a failing-tests commit followed by the code.
-- **250 API tests** (xUnit, on SQLite and PostgreSQL) and **31 deploy-script tests**
+- **319 API tests** (xUnit, on SQLite and PostgreSQL) and **31 deploy-script tests**
   (Pester); see [the C# API](#the-c-api).
 - **End-to-end tests** (Playwright): booking, check-in, the double-booking banner, the
   AI assist with its route faked (so CI never calls Claude), live updates between tabs,
