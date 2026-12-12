@@ -272,6 +272,26 @@ namespace FrontDesk.Api.Data.Migrations.Postgres
                     b.ToTable("PatientAccounts");
                 });
 
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientImportId", b =>
+                {
+                    b.Property<string>("PracticeId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("PatientId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("PracticeId", "ExternalId");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("PatientImportIds");
+                });
+
             modelBuilder.Entity("FrontDesk.Api.Domain.PatientSession", b =>
                 {
                     b.Property<string>("TokenHash")
@@ -488,6 +508,21 @@ namespace FrontDesk.Api.Data.Migrations.Postgres
                     b.HasOne("FrontDesk.Api.Domain.Patient", null)
                         .WithOne()
                         .HasForeignKey("FrontDesk.Api.Domain.PatientAccount", "PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FrontDesk.Api.Domain.PatientImportId", b =>
+                {
+                    b.HasOne("FrontDesk.Api.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FrontDesk.Api.Domain.Practice", null)
+                        .WithMany()
+                        .HasForeignKey("PracticeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

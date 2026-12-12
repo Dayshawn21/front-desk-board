@@ -281,7 +281,8 @@ public sealed class PatientImportTests : IDisposable
         var response = await Send($"{Riverbend}/patient-import", Body(Zelda with { ExternalId = "a1" }));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertResult(await response.Json(), added: 1);
-        Assert.Single(await Named("Novak", Riverbend));
+        // Riverbend's seed has an Iris Novak, so look for the first name too.
+        Assert.Single(await Named("Novak", Riverbend), p => p.GetProperty("firstName").GetString() == "Zelda");
     }
 
     [Theory]

@@ -29,6 +29,10 @@ opens in place of the schedule, with the header (and so the practice) still show
    - **Already imported**: nothing to do.
    - **Might be a duplicate**: pick _Same person_, _Different person_ or _Skip_.
    - **Needs fixing**: correct the value here, or skip the row.
+
+   A row someone has decided on shows as Ready, **Linked** (same person) or
+   **Skipped**.
+
 4. **Import.** The button names the number and the practice ("Import 212 patients into
    Maple Street Dental"), and works once no row is left undecided. All the rows are
    saved, or none are. The result says how many were added, matched and skipped.

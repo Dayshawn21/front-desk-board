@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   'move',
   'record-payment',
   'view-day-totals',
+  'import-patients',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -39,6 +40,7 @@ const rules: Record<Permission, Role[]> = {
   move: ['front-desk', 'office-manager'], // a visit that hasn't checked in
   'record-payment': ['front-desk', 'office-manager'],
   'view-day-totals': ['office-manager'], // billed, collected, outstanding
+  'import-patients': ['office-manager'], // from an old system's export
 }
 
 export function can(role: Role, permission: Permission): boolean {

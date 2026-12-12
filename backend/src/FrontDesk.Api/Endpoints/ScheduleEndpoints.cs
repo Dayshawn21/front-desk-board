@@ -152,6 +152,8 @@ public static class ScheduleEndpoints
             .Produces<Payment>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        practice.MapPatientImport();
     }
 
     private static async Task<IResult> GetSchedule(string practiceId, DateOnly date, FrontDeskDb db)

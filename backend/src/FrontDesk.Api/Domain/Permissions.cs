@@ -39,7 +39,7 @@ public static class Permissions
         [Permission.Move] = Desk, // a visit that hasn't checked in
         [Permission.RecordPayment] = Desk,
         [Permission.ViewDayTotals] = [Role.OfficeManager],
-        [Permission.ImportPatients] = [], // nobody until it is built
+        [Permission.ImportPatients] = [Role.OfficeManager],
     };
 
     // Every permission must have a row; the static check runs once at startup.
