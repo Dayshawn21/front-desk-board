@@ -33,6 +33,7 @@ public static class Seed
         db.PasswordResets.ExecuteDelete();
         db.PatientSessions.ExecuteDelete();
         db.PatientAccounts.ExecuteDelete();
+        db.PatientImportIds.ExecuteDelete();
         db.Payments.ExecuteDelete();
         db.Appointments.ExecuteDelete();
         db.Fees.ExecuteDelete();

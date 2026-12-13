@@ -130,6 +130,7 @@ Who holds each permission:
 | switch-practice                       |            |          |       ✓        |
 | record-payment                        |     ✓      |          |       ✓        |
 | view-day-totals                       |            |          |       ✓        |
+| import-patients (C# API only)         |            |          |       ✓        |
 
 These hide buttons a role can't use. They are not security: a real server would
 check the same table on every request.

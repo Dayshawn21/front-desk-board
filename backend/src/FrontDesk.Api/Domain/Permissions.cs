@@ -15,6 +15,7 @@ public enum Permission
     Move,
     RecordPayment,
     ViewDayTotals,
+    ImportPatients,
 }
 
 // Port of src/lib/permissions.ts. In the React app this table only hides
@@ -38,6 +39,7 @@ public static class Permissions
         [Permission.Move] = Desk, // a visit that hasn't checked in
         [Permission.RecordPayment] = Desk,
         [Permission.ViewDayTotals] = [Role.OfficeManager],
+        [Permission.ImportPatients] = [Role.OfficeManager],
     };
 
     // Every permission must have a row; the static check runs once at startup.

@@ -20,6 +20,7 @@ const matrix: [Role, Permission, boolean][] = [
   ['front-desk', 'move', true],
   ['front-desk', 'record-payment', true],
   ['front-desk', 'view-day-totals', false],
+  ['front-desk', 'import-patients', false],
 
   ['provider', 'confirm', false],
   ['provider', 'check-in', false],
@@ -34,6 +35,7 @@ const matrix: [Role, Permission, boolean][] = [
   ['provider', 'move', false],
   ['provider', 'record-payment', false],
   ['provider', 'view-day-totals', false],
+  ['provider', 'import-patients', false],
 
   ['office-manager', 'confirm', true],
   ['office-manager', 'check-in', true],
@@ -48,6 +50,7 @@ const matrix: [Role, Permission, boolean][] = [
   ['office-manager', 'move', true],
   ['office-manager', 'record-payment', true],
   ['office-manager', 'view-day-totals', true],
+  ['office-manager', 'import-patients', true],
 ]
 
 describe('can', () => {

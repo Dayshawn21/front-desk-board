@@ -24,6 +24,9 @@ public abstract class FrontDeskDb(DbContextOptions options) : DbContext(options)
     public DbSet<LimitTry> LimitTries => Set<LimitTry>();
     public DbSet<DemoEmail> DemoEmails => Set<DemoEmail>();
 
+    // Patients imported from an old system (docs/specs/patient-import.md).
+    public DbSet<PatientImportId> PatientImportIds => Set<PatientImportId>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Fee>(e =>
@@ -137,6 +140,16 @@ public abstract class FrontDeskDb(DbContextOptions options) : DbContext(options)
             e.Property(m => m.To).HasMaxLength(254);
             e.Property(m => m.Subject).HasMaxLength(200);
             e.Property(m => m.Link).HasMaxLength(500);
+        });
+
+        // The key means an old ID is imported once per practice, whatever
+        // races: the database refuses the second.
+        model.Entity<PatientImportId>(e =>
+        {
+            e.HasKey(i => new { i.PracticeId, i.ExternalId });
+            e.HasOne<Practice>().WithMany().HasForeignKey(i => i.PracticeId);
+            e.HasOne<Patient>().WithMany().HasForeignKey(i => i.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(i => i.ExternalId).HasMaxLength(64);
         });
     }
 }

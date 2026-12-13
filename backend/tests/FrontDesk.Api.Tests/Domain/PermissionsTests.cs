@@ -19,6 +19,7 @@ public class PermissionsTests
     [InlineData(Permission.SwitchPractice, false, false, true)]
     [InlineData(Permission.RecordPayment, true, false, true)]
     [InlineData(Permission.ViewDayTotals, false, false, true)]
+    [InlineData(Permission.ImportPatients, false, false, true)]
     public void Each_role_holds_exactly_its_permissions(Permission permission, bool frontDesk, bool provider, bool manager)
     {
         Assert.Equal(frontDesk, Permissions.Can(Role.FrontDesk, permission));
